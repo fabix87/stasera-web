@@ -175,6 +175,7 @@ async function popular(b: any) {
   const d = await tm(`/discover/${media}`, {
     language: LANG, watch_region: REGION, with_watch_providers: ids.join("|"),
     with_watch_monetization_types: "flatrate", sort_by: "popularity.desc", page: Math.min(+b.page || 1, 20),
+    "vote_count.gte": media === "movie" ? 100 : 40,
   });
   return { items: (d.results || []).map((x: any) => compact(x, media)) };
 }

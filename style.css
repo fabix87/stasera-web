@@ -141,3 +141,5 @@ html,body{height:auto;min-height:100%}
 .conf .cands img{width:40px;height:60px;object-fit:cover;border-radius:4px;background:#55607a}
 .conf>div.q{display:block}
 .more{margin-top:12px}
+.rc p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.rc p.open{-webkit-line-clamp:unset}

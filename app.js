@@ -281,6 +281,7 @@ $("qbody").addEventListener("click", (e) => {
   if (e.target.id === "qgo") { ls.set("plats", A.p); step++; renderQ(); return; }
   if (e.target.id === "again") { step = 0; renderQ(); return; }
   if (e.target.id === "retry") { runPick(); return; }
+  if (e.target.matches(".rc p")) { e.target.classList.toggle("open"); return; }
   const a = e.target.closest("[data-act]");
   if (a) { const r = recs.find((x) => keyOf(x) === a.dataset.k); if (!r) return;
     if (a.dataset.act === "visto") { mark(r, "visto"); toast(`${r.t} è nella videoteca`); } else { mark(r, "no"); toast(`Ok, niente ${r.t}`); }
