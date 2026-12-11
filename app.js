@@ -355,9 +355,9 @@ function drawRes() {
   const left = pool.filter((x) => !recs.includes(x) && !isOut(x)).length;
   $("qbody").innerHTML = `<h2 id="qh">${recs.length ? "Ecco i tuoi 5 per stasera" : "Niente da proporre"}</h2>` +
     (recs.length ? `<div class="res">${recs.map((c) => { const d = c.det || {}, plats = (d.plats?.length ? d.plats : c.plats || []).filter((p) => PN[p]), why = whyOf(c), k = keyOf(c);
-      return `<article class="rc">${cover(c)}<div><h3>${esc(c.t)}</h3>
-      <div class="meta">${plats.map((p) => `<span class="badge p${p}">${PN[p]}</span>`).join("")}<span>${c.y || ""}</span><span>${c.media === "movie" ? `Film${d.runtime ? ` · ${d.runtime} min` : ""}` : `Serie${d.seasons ? ` · ${d.seasons} stag.` : ""}${d.runtime ? ` · ${d.runtime} min a ep.` : ""}`}</span>${d.genres ? `<span>${esc(d.genres.slice(0, 3).join(", "))}</span>` : ""}<span>★ ${(+c.v).toFixed(1)}</span></div>
-      <p>${esc(d.ov || c.ov || "Trama non disponibile.")}</p>${why.length ? `<div class="why">Perché ${esc(why.join(", "))}</div>` : ""}
+      return `<article class="rc">${cover(c)}<div class="hd"><h3>${esc(c.t)}</h3>
+      <div class="meta">${plats.map((p) => `<span class="badge p${p}">${PN[p]}</span>`).join("")}<span>${c.y || ""}</span><span>${c.media === "movie" ? `Film${d.runtime ? ` · ${d.runtime} min` : ""}` : `Serie${d.seasons ? ` · ${d.seasons} stag.` : ""}${d.runtime ? ` · ${d.runtime} min a ep.` : ""}`}</span>${d.genres ? `<span>${esc(d.genres.slice(0, 3).join(", "))}</span>` : ""}<span>★ ${(+c.v).toFixed(1)}</span></div></div>
+      <div class="bd"><p>${esc(d.ov || c.ov || "Trama non disponibile.")}</p>${why.length ? `<div class="why">Perché ${esc(why.join(", "))}</div>` : ""}
       <div class="acts"><button class="btn sec" data-act="visto" data-k="${esc(k)}">Già visto</button><button class="btn sec" data-act="no" data-k="${esc(k)}">Non mi va</button>
       ${d.link && /^https:\/\//.test(d.link) ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">Dove vederlo ↗</a>` : ""}</div></div></article>`; }).join("")}</div>`
     : `<p>Con queste risposte non trovo titoli che non hai già visto. Prova a cambiare tipo, tempo o piattaforme.</p>`) +
