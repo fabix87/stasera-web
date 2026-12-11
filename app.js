@@ -128,29 +128,43 @@ function cover(c) {
 
 /* ---------------- scaffale ---------------- */
 let view = ls.get("view", "case");
+const GAP = 14, PAD = 14;
 function renderShelf() {
   const items = Object.values(marks).filter((r) => r.kind === "visto").sort((a, b) => a.title.localeCompare(b.title, "it"));
   const sp = view === "spine";
   $("vSp").setAttribute("aria-pressed", sp); $("vCa").setAttribute("aria-pressed", !sp);
-  const sh = $("shelf");
+  $("nVid").textContent = items.length;
+  const sh = $("shelf"), W = Math.max(280, sh.clientWidth || 360);
+  const caseW = (W - 2 * PAD - 3 * GAP) / 4, caseH = caseW * 190 / 135; // custodia DVD 135×190 mm
+  const plank = `<div class="plank"></div>`;
+  const xBtn = (r) => `<button class="x" data-k="${esc(r.key)}" aria-label="Togli ${esc(r.title)}">×</button>`;
   if (!items.length) {
-    sh.innerHTML = Array.from({ length: 7 }, (_, i) => `<div class="slot ghost"><div class="case"><div class="cov">${motif(i * 977 + 3)}</div></div></div>`).join("");
-    $("shelfNote").textContent = "Lo scaffale è vuoto: incolla qui sotto i titoli che hai già visto, o cercali e segnali.";
+    sh.innerHTML = `<div class="srow cases ghostrow">${[1, 2, 3, 4].map((i) => `<div class="slot"><div class="case"><div class="cov">${motif(i * 977 + 3)}</div></div></div>`).join("")}</div>` + plank;
+    $("shelfNote").textContent = "Lo scaffale è vuoto: carica i titoli che hai già visto dalla scheda Sfoglia, o cercali e segnali.";
+  } else if (!sp) {
+    let html = "";
+    for (let i = 0; i < items.length; i += 4) html += `<div class="srow cases">${items.slice(i, i + 4).map((r) => `<div class="slot"><div class="case${r.tmdb_id ? "" : " out"}">${cover(r)}</div>${xBtn(r)}</div>`).join("")}</div>` + plank;
+    sh.innerHTML = html;
   } else {
-    sh.innerHTML = items.map((r) => {
-      const h = hash(r.title), col = PAL[h % PAL.length];
-      const body = sp
-        ? `<div class="spine" style="width:${30 + (h % 16)}px;height:${150 + (h % 28)}px;background:linear-gradient(90deg,${col[1]},${col[0]})" title="${esc(r.title)}">${esc(r.title)}</div>`
-        : `<div class="case${r.tmdb_id ? "" : " out"}">${cover(r)}</div>`;
-      return `<div class="slot">${body}<button class="x" data-k="${esc(r.key)}" aria-label="Togli ${esc(r.title)}">×</button></div>`;
-    }).join("");
-    const out = items.filter((r) => !r.tmdb_id).length;
-    $("shelfNote").textContent = `${items.length} titoli visti` + (out ? `, di cui ${out} non trovati su TMDB (copertina disegnata).` : ".");
+    // dorsi: stessa altezza delle custodie, spessore in proporzione (14 mm su 190)
+    const h = Math.round(caseH), w = Math.max(16, Math.round(h * 14 / 190) + 2), fs = Math.max(10, Math.round(w * 0.62));
+    const per = Math.max(1, Math.floor((W - 2 * PAD + 3) / (w + 3)));
+    let html = "";
+    for (let i = 0; i < items.length; i += per) html += `<div class="srow">${items.slice(i, i + per).map((r) => {
+      const hh = hash(r.title), col = PAL[hh % PAL.length];
+      return `<div class="slot"><div class="spine" style="width:${w}px;height:${h}px;font-size:${fs}px;background:linear-gradient(90deg,${col[1]},${col[0]})" title="${esc(r.title)}">${esc(r.title)}</div></div>`; }).join("")}</div>` + plank;
+    sh.innerHTML = html;
   }
-  const no = Object.values(marks).filter((r) => r.kind === "no").length;
-  $("stats").innerHTML = `<span>${items.length} già visti</span>` + (no ? `<span>${no} scartati</span>` : "");
+  if (items.length) {
+    const out = items.filter((r) => !r.tmdb_id).length;
+    const no = Object.values(marks).filter((r) => r.kind === "no").length;
+    $("shelfNote").textContent = `${items.length} titoli visti` + (out ? `, di cui ${out} non trovati su TMDB (copertina disegnata)` : "") + (no ? `. ${no} scartati con “Non mi va”.` : ".") + (sp ? "" : " Tocca la × su una custodia per toglierla.");
+  }
   document.querySelectorAll(".ci").forEach((b) => b.setAttribute("aria-pressed", marks[b.dataset.k]?.kind === "visto"));
 }
+let shelfW = 0;
+const shelfRO = new ResizeObserver(() => { const w = $("shelf").clientWidth; if (w && Math.abs(w - shelfW) > 8) { shelfW = w; renderShelf(); } });
+shelfRO.observe($("shelf"));
 $("shelf").addEventListener("click", (e) => { const b = e.target.closest(".x"); if (b) { const r = marks[b.dataset.k]; unmark(b.dataset.k); renderShelf(); toast(`Tolto: ${r.title}`); } });
 $("vSp").onclick = () => { view = "spine"; ls.set("view", view); renderShelf(); };
 $("vCa").onclick = () => { view = "case"; ls.set("view", view); renderShelf(); };
@@ -265,7 +279,7 @@ const Q = [
 ];
 let step = 0, A = {}, recs = [], pool = [];
 function openQuiz() { step = 0; A = { p: ls.get("plats", Object.keys(PN)) }; $("quiz").classList.add("on"); document.body.style.overflow = "hidden"; renderQ(); if (location.hash !== "#scegli") history.replaceState(null, "", "#scegli"); }
-function closeQuiz() { $("quiz").classList.remove("on"); document.body.style.overflow = ""; if (location.hash) history.replaceState(null, "", location.pathname + location.search); renderShelf(); }
+function closeQuiz() { $("quiz").classList.remove("on"); document.body.style.overflow = ""; if (location.hash === "#scegli") history.replaceState(null, "", location.pathname + location.search); renderShelf(); }
 function renderQ() {
   $("qbar").style.width = (step / Q.length) * 100 + "%";
   if (step >= Q.length) { runPick(); return; }
@@ -350,7 +364,19 @@ function drawRes() {
     `<p class="small">${left} altri titoli in riserva: “Già visto” e “Non mi va” li sostituiscono.</p><div class="qfoot"><button class="btn sec" id="again">Rifai le domande</button></div>`;
 }
 $("go").onclick = openQuiz;
-function route() { if (location.hash === "#scegli") { if (!$("quiz").classList.contains("on")) openQuiz(); } else if ($("quiz").classList.contains("on")) closeQuiz(); }
+function showTab(t) {
+  $("home").hidden = t !== "home"; $("videoteca").hidden = t !== "vid";
+  $("tHome").toggleAttribute("aria-current", t === "home"); $("tVid").toggleAttribute("aria-current", t === "vid");
+  if (t === "home") $("tHome").setAttribute("aria-current", "page"); else $("tVid").setAttribute("aria-current", "page");
+  if (t === "vid") renderShelf();
+}
+function route() {
+  const h = location.hash;
+  if (h === "#scegli") { if (!$("quiz").classList.contains("on")) openQuiz(); return; }
+  if ($("quiz").classList.contains("on")) closeQuiz();
+  showTab(h === "#videoteca" ? "vid" : "home");
+}
+$("tHome").onclick = (e) => { e.preventDefault(); history.replaceState(null, "", location.pathname + location.search); showTab("home"); };
 addEventListener("hashchange", route);
 
 /* ---------------- avvio ---------------- */

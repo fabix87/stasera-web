@@ -1,4 +1,4 @@
-# Cosa guardo stasera
+# CheSiGuarda
 
 Web app (installabile sul telefono) che aiuta a scegliere un film o una serie da vedere:
 una videoteca dei titoli già visti, cinque domande veloci e cinque consigli presi dalle

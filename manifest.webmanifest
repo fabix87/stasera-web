@@ -1,6 +1,6 @@
 {
-  "name": "Cosa guardo stasera",
-  "short_name": "Stasera",
+  "name": "CheSiGuarda",
+  "short_name": "CheSiGuarda",
   "description": "Cinque domande, cinque titoli dalle tue piattaforme",
   "lang": "it",
   "start_url": "./",
