@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cosa guardo stasera</title>
+<meta name="description" content="Cinque domande veloci, cinque titoli dalle tue piattaforme">
+<meta name="theme-color" content="#0a9396">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;700;800&family=Anton&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login">
+ <form id="lf">
+  <h1>Cosa guardo stasera?</h1>
+  <p class="small">Accedi con l'account di Lei.</p>
+  <input id="le" type="email" autocomplete="email" placeholder="Email" required>
+  <input id="lp" type="password" autocomplete="current-password" placeholder="Password" required>
+  <p class="err" id="lerr"></p>
+  <button class="btn" type="submit">Entra</button>
+ </form>
+</section>
+
+<div id="app" class="off">
+<header class="hero band">
+ <div class="wrap">
+  <div>
+   <div class="topbar"><span id="who"></span><button id="out">Esci</button></div>
+   <h1>Cosa guardo stasera?</h1>
+   <p>Cinque domande veloci, cinque titoli dalle tue piattaforme. Niente di già visto.</p>
+   <button class="btn" id="go">Iniziamo</button>
+   <div class="stats" id="stats"></div>
+  </div>
+  <svg viewBox="0 0 400 300" aria-hidden="true">
+   <ellipse cx="200" cy="282" rx="170" ry="14" fill="#06696b"/>
+   <rect x="70" y="40" width="260" height="170" rx="18" fill="#1b1d3a"/>
+   <rect x="84" y="54" width="232" height="142" rx="10" fill="#ffb703"/>
+   <path d="M84 150 Q150 110 210 150 T316 140 V196 H84Z" fill="#e63946"/>
+   <circle cx="260" cy="95" r="22" fill="#fff4e4"/>
+   <polygon points="185,100 185,150 225,125" fill="#1b1d3a"/>
+   <rect x="180" y="210" width="40" height="30" fill="#1b1d3a"/>
+   <rect x="130" y="236" width="140" height="14" rx="7" fill="#1b1d3a"/>
+   <g transform="translate(300 170)"><path d="M0 40 L10 110 H60 L70 40Z" fill="#fff"/><path d="M8 40 L14 110 H22 L18 40Z M34 40 V110 H42 V40Z M58 40 L52 110 H60 L66 40Z" fill="#e63946"/><circle cx="12" cy="36" r="12" fill="#fff4e4"/><circle cx="32" cy="30" r="14" fill="#fff4e4"/><circle cx="54" cy="34" r="13" fill="#fff4e4"/><circle cx="22" cy="22" r="11" fill="#fff"/><circle cx="44" cy="20" r="11" fill="#fff"/></g>
+   <g fill="#fff4e4"><circle cx="40" cy="60" r="3"/><circle cx="360" cy="40" r="4"/><circle cx="30" cy="170" r="3"/></g>
+  </svg>
+ </div>
+</header>
+
+<section class="band shelfband" id="videoteca">
+ <div class="wrap">
+  <div class="row">
+   <h2>La mia videoteca</h2>
+   <div class="seg" role="group" aria-label="Vista scaffale"><button id="vSp" aria-pressed="false">Dorsi</button><button id="vCa" aria-pressed="true">Custodie</button></div>
+  </div>
+  <div class="shelf" id="shelf"></div>
+  <p class="small" id="shelfNote"></p>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap grid2">
+  <div class="panel">
+   <h3>Carica i titoli già visti</h3>
+   <p class="small">Uno per riga, oppure il file CSV di Netflix (Account › Profilo › Attività di visione › Scarica tutto) o di Letterboxd (watched.csv).</p>
+   <textarea id="paste" placeholder="Stranger Things&#10;Coco&#10;The Bear&#10;La regina degli scacchi"></textarea>
+   <div class="acts">
+    <button class="btn teal" id="imp">Aggiungi alla videoteca</button>
+    <label class="btn sec filebtn">Carica file CSV<input type="file" id="file" accept=".csv,.txt,text/csv,text/plain"></label>
+   </div>
+   <div class="prog" id="prog"><div></div></div>
+   <div class="conf" id="conf"></div>
+  </div>
+  <div class="panel">
+   <h3>Sfoglia e segna</h3>
+   <p class="small">Cerca qualsiasi film o serie, oppure guarda i più popolari sulle tue piattaforme. Tocca per segnarlo come visto.</p>
+   <input type="search" id="q" placeholder="Cerca un titolo" aria-label="Cerca un titolo">
+   <div class="seg" role="group" aria-label="Tipo" id="bm" style="margin-top:10px"><button data-m="movie" aria-pressed="true">Film</button><button data-m="tv" aria-pressed="false">Serie</button></div>
+   <div class="cat" id="cat"></div>
+   <button class="btn sec more" id="more">Altri</button>
+  </div>
+ </div>
+</section>
+
+<footer>
+ Dati su film e serie da TMDB (The Movie Database), disponibilità in Italia solo per titoli inclusi negli abbonamenti Netflix, Disney+, Prime Video e discovery+. Questa app usa l'API di TMDB ma non è approvata né certificata da TMDB.
+</footer>
+</div>
+
+<div id="quiz" role="dialog" aria-modal="true" aria-labelledby="qh">
+ <div class="qtop"><button id="qx" aria-label="Chiudi">×</button><div class="bar"><div id="qbar"></div></div><button id="qb" aria-label="Indietro">‹</button></div>
+ <div class="qbody" id="qbody"></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>
