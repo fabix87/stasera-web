@@ -212,3 +212,19 @@ header.hero{padding-top:max(clamp(16px,2.5vw,26px),env(safe-area-inset-top))}
 }
 
 .opt .ol{display:flex;flex-direction:column;align-items:center;gap:2px}
+
+/* --- wish list --- */
+.cw{position:relative;min-width:0}
+.cw .ci{width:100%}
+.wst{position:absolute;top:6px;right:6px;width:36px;height:36px;border-radius:50%;border:0;background:rgb(10 12 30/.72);color:#fff;font-size:20px;line-height:1;display:grid;place-items:center;z-index:2;cursor:pointer}
+.wst[aria-pressed=true]{background:var(--acc);color:#1b1d3a}
+.rc .acts .wst{position:static;width:44px;height:44px;flex:none;background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.rc .acts .wst[aria-pressed=true]{background:var(--acc);color:#1b1d3a;border-color:var(--accd)}
+.star{color:var(--acc)}
+.wi .ci{position:relative;display:block}
+.wi .badge{position:absolute;left:6px;top:6px;font-style:normal}
+.wi em{position:absolute;left:6px;top:30px;font-style:normal;font-size:12px;font-weight:800;background:var(--sup);color:#fff;border-radius:999px;padding:1px 8px}
+#wgrid{max-height:none}
+#wpf{margin:12px 0 4px}
+code{background:var(--card);border-radius:6px;padding:1px 6px}
+@media(max-width:600px){.rc .acts .wst{flex:none}}

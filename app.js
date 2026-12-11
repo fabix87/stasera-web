@@ -78,7 +78,8 @@ const errMsg = (e) => (offline(e) ? "Serve la connessione" : "Errore: " + e.mess
 /* ---------------- titoli segnati ---------------- */
 let marks = ls.get("marks", {}); // key -> {kind,media,tmdb_id,title,year,poster}
 let queue = ls.get("queue", []); // modifiche da inviare
-const saveLocal = () => { ls.set("marks", marks); ls.set("queue", queue); };
+let wish = ls.get("wish", {}); // wish list: key -> {media,tmdb_id,title,year,poster,plat}
+const saveLocal = () => { ls.set("marks", marks); ls.set("wish", wish); ls.set("queue", queue); };
 const keyOf = (c) => (c.id ? `${c.media}:${c.id}` : "t:" + norm(c.t || c.title).replace(/ /g, "-").slice(0, 80));
 const isOut = (c) => !!marks[keyOf(c)];
 
@@ -88,6 +89,15 @@ function mark(c, kind) {
   marks[key] = rec; queue.push({ op: "up", rec }); saveLocal(); flush();
 }
 function unmark(key) { delete marks[key]; queue.push({ op: "del", key }); saveLocal(); flush(); }
+const PLAT_OF = (s) => { const n = norm(s); return /netflix/.test(n) ? "N" : /disney/.test(n) ? "D" : /prime|amazon/.test(n) ? "P" : /paramount/.test(n) ? "X" : null; };
+function addWish(c, plat) {
+  const key = keyOf(c), old = wish[key] || {};
+  const rec = { key, media: c.id ? c.media : null, tmdb_id: c.id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, plat: plat || old.plat || null };
+  wish[key] = rec; queue.push({ op: "up", t: "stream_wish", rec }); saveLocal(); flush();
+}
+function delWish(key) { delete wish[key]; queue.push({ op: "del", t: "stream_wish", key }); saveLocal(); flush(); }
+const isWish = (c) => !!wish[keyOf(c)];
+function toggleWish(c) { const k = keyOf(c); if (wish[k]) { delWish(k); toast(`Tolto dalla wish list: ${c.t || c.title}`); } else { addWish(c); toast(`★ Aggiunto alla wish list: ${c.t || c.title}`); } refreshStars(); if ($("quiz").classList.contains("on") && step >= Q.length) drawRes(); }
 let flushing = false;
 async function flush() {
   if (flushing || !session || !queue.length) return;
@@ -95,8 +105,9 @@ async function flush() {
   try {
     while (queue.length) {
       const q = queue[0];
-      if (q.op === "up") await rest("stream_marks?on_conflict=user_id,key", { method: "POST", body: [q.rec], prefer: "resolution=merge-duplicates,return=minimal" });
-      else await rest(`stream_marks?key=eq.${encodeURIComponent(q.key)}`, { method: "DELETE", prefer: "return=minimal" });
+      const tb = q.t || "stream_marks";
+      if (q.op === "up") await rest(`${tb}?on_conflict=user_id,key`, { method: "POST", body: [q.rec], prefer: "resolution=merge-duplicates,return=minimal" });
+      else await rest(`${tb}?key=eq.${encodeURIComponent(q.key)}`, { method: "DELETE", prefer: "return=minimal" });
       queue.shift(); ls.set("queue", queue);
     }
   } catch (e) { if (!offline(e)) toast(errMsg(e)); }
@@ -105,10 +116,14 @@ async function flush() {
 async function pull() {
   try {
     await flush();
-    const rows = await rest("stream_marks?select=key,kind,media,tmdb_id,title,year,poster&order=title");
+    const [rows, wrows] = await Promise.all([
+      rest("stream_marks?select=key,kind,media,tmdb_id,title,year,poster&order=title"),
+      rest("stream_wish?select=key,media,tmdb_id,title,year,poster,plat&order=created_at.desc").catch(() => null),
+    ]);
     if (queue.length) return; // modifiche arrivate nel frattempo: si riprova alla prossima apertura
     marks = Object.fromEntries(rows.map((r) => [r.key, r]));
-    saveLocal(); renderShelf();
+    if (wrows) wish = Object.fromEntries(wrows.map((r) => [r.key, r]));
+    saveLocal(); renderShelf(); renderWish();
   } catch (e) { if (!offline(e)) toast(errMsg(e)); }
 }
 addEventListener("online", () => { flush(); });
@@ -170,10 +185,15 @@ $("vSp").onclick = () => { view = "spine"; ls.set("view", view); renderShelf(); 
 $("vCa").onclick = () => { view = "case"; ls.set("view", view); renderShelf(); };
 
 /* ---------------- sfoglia / cerca ---------------- */
+const starBtn = (k, t) => `<button class="wst" data-w="${esc(k)}" aria-pressed="${!!wish[k]}" aria-label="Wish list: ${esc(t)}">${wish[k] ? "★" : "☆"}</button>`;
+function refreshStars() {
+  document.querySelectorAll(".wst").forEach((b) => { const on = !!wish[b.dataset.w]; b.setAttribute("aria-pressed", on); b.textContent = on ? "★" : "☆"; });
+  $("nWish").textContent = Object.keys(wish).length; renderWish();
+}
 let bm = "movie", bpage = 1, shown = new Map();
 function catHtml(list) {
   return list.map((c) => { const k = keyOf(c); shown.set(k, c);
-    return `<button class="ci" data-k="${esc(k)}" aria-pressed="${marks[k]?.kind === "visto"}">${cover(c)}<span>${esc(c.t)}${c.y ? " · " + c.y : ""}</span></button>`; }).join("");
+    return `<div class="cw"><button class="ci" data-k="${esc(k)}" aria-pressed="${marks[k]?.kind === "visto"}">${cover(c)}<span>${esc(c.t)}${c.y ? " · " + c.y : ""}</span></button>${starBtn(k, c.t)}</div>`; }).join("");
 }
 async function loadPopular(reset) {
   if (reset) { bpage = 1; $("cat").innerHTML = `<div class="load"><div class="spin"></div></div>`; }
@@ -195,6 +215,8 @@ $("q").oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
 }, 350); };
 $("bm").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; bm = b.dataset.m; [...$("bm").children].forEach((x) => x.setAttribute("aria-pressed", x === b)); $("q").value = ""; loadPopular(true); };
 $("more").onclick = () => { bpage++; loadPopular(false); };
+document.addEventListener("click", (e) => { const s = e.target.closest(".wst"); if (!s) return; e.stopPropagation();
+  const k = s.dataset.w, c = shown.get(k) || wish[k] || recs.find((x) => keyOf(x) === k); if (c) toggleWish(c); }, true);
 $("cat").onclick = (e) => { const b = e.target.closest(".ci"); if (!b) return; const k = b.dataset.k, c = shown.get(k);
   if (marks[k]?.kind === "visto") unmark(k); else mark(c, "visto"); renderShelf(); };
 
@@ -203,8 +225,15 @@ function csvRows(txt) { const rows = []; let r = [], f = "", q = false; for (let
   if (q) { if (ch === '"') { if (txt[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
   else if (ch === '"') q = true; else if (ch === ",") { r.push(f); f = ""; } else if (ch === "\n" || ch === "\r") { if (ch === "\r" && txt[i + 1] === "\n") i++; r.push(f); rows.push(r); r = []; f = ""; } else f += ch; }
   if (f || r.length) { r.push(f); rows.push(r); } return rows.filter((x) => x.some((v) => v.trim())); }
-function parseList(txt) {
+function parseList(txt, mode) {
   const first = (txt.split(/\r?\n/)[0] || "").toLowerCase();
+  if (/^"?(titolo|title)"?\s*,/.test(first) && /piattaform|platform|in_lista|stato/.test(first)) {
+    const rows = csvRows(txt), h = rows[0].map((x) => x.trim().toLowerCase());
+    const ti = h.indexOf(h.includes("titolo") ? "titolo" : "title"), si = h.indexOf("stato"), li = h.indexOf("in_lista"), ki = h.indexOf("tipo");
+    const pi = h.findIndex((x) => /piattaform|platform/.test(x));
+    return rows.slice(1).filter((r) => mode === "wish" ? (li < 0 || (r[li] || "").trim()) : (si < 0 || /visto|watched/i.test(r[si] || "")))
+      .map((r) => ({ t: r[ti], y: null, p: PLAT_OF((li >= 0 && mode === "wish" ? r[li] : r[pi]) || ""), m: /serie|tv/i.test(r[ki] || "") ? "tv" : /film|movie/i.test(r[ki] || "") ? "movie" : null }));
+  }
   if (/letterboxd uri/.test(first) || (/\bname\b/.test(first) && /\byear\b/.test(first))) {
     const rows = csvRows(txt), h = rows[0].map((x) => x.trim().toLowerCase()), ni = h.indexOf("name"), yi = h.indexOf("year");
     return rows.slice(1).map((r) => ({ t: r[ni], y: +r[yi] || null }));
@@ -213,42 +242,68 @@ function parseList(txt) {
     return csvRows(txt).slice(1).map((r) => ({ t: (r[0] || "").split(/:\s*(?=(?:stagione|season|parte|part|capitolo|chapter|volume|libro|book|miniserie|limited series|serie limitata|episodio|episode)\b)/i)[0].trim(), y: null }));
   }
   return txt.split(/\r?\n/).map((l) => l.replace(/^[\s\-*•\d.)]+(?=\D)/, "").trim()).filter(Boolean)
-    .map((l) => { const m = l.match(/^(.*?)[\s,(]+((?:19|20)\d\d)\)?$/); return m ? { t: m[1].trim(), y: +m[2] } : { t: l, y: null }; });
+    .map((l) => { let p = null; const pb = l.match(/^(.*?)\s*[\[(]([^\])]+)[\])]\s*$/); if (pb && PLAT_OF(pb[2])) { p = PLAT_OF(pb[2]); l = pb[1].trim(); }
+      const sp = l.match(/^(.*?)\s*[;\t|]\s*(netflix|disney\+?|prime video|amazon prime video|paramount\+?)\s*$/i); if (sp) { p = PLAT_OF(sp[2]); l = sp[1].trim(); }
+      const m = l.match(/^(.*?)[\s,(]+((?:19|20)\d\d)\)?$/); return m ? { t: m[1].trim(), y: +m[2], p } : { t: l, y: null, p }; });
 }
 let pending = [];
-async function doImport(txt) {
-  const seen = new Set();
-  const list = parseList(txt).filter((x) => { const k = norm(x.t); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+const UI = { visto: { imp: "imp", prog: "prog", conf: "conf", paste: "paste", file: "file" }, wish: { imp: "wimp", prog: "wprog", conf: "wconf", paste: "wpaste", file: "wfile" } };
+function applyImport(mode, c, plat) { if (mode === "wish") addWish(c, plat); else if (!isOut(c)) mark(c, "visto"); }
+async function doImport(txt, mode = "visto") {
+  const ui = UI[mode], seen = new Set();
+  const list = parseList(txt, mode).filter((x) => { const k = norm(x.t); if (!k || seen.has(k)) return false; seen.add(k); return true; });
   if (!list.length) { toast("Non trovo titoli in questo testo"); return; }
-  const pr = $("prog"), bar = pr.firstElementChild; pr.style.display = "block"; bar.style.width = "0";
-  $("imp").disabled = true;
-  let ok = 0, none = 0;
+  const pr = $(ui.prog), bar = pr.firstElementChild; pr.style.display = "block"; bar.style.width = "0";
+  $(ui.imp).disabled = true;
+  let ok = 0, none = 0, conf = 0;
   try {
     for (let i = 0; i < list.length; i += 25) {
       const { items } = await api("match", { titles: list.slice(i, i + 25) });
       for (const m of items) {
-        if (m.sure) { if (!isOut(m.sure)) mark(m.sure, "visto"); ok++; }
-        else if (m.cand?.length) pending.push(m);
-        else { const c = { t: m.q.t, y: m.q.y }; if (!isOut(c)) mark(c, "visto"); none++; }
+        let sure = m.sure;
+        if (!sure && m.q.m && m.cand?.length) { // tipo noto dal file (film/serie): basta un solo titolo uguale di quel tipo
+          const n = norm(m.q.t), same = m.cand.filter((c) => c.media === m.q.m && (norm(c.t) === n || norm(c.ot) === n));
+          if (same.length === 1) sure = same[0];
+        }
+        if (sure) { applyImport(mode, sure, m.q.p); ok++; }
+        else if (m.cand?.length) { pending.push({ ...m, mode }); conf++; }
+        else { applyImport(mode, { t: m.q.t, y: m.q.y }, m.q.p); none++; }
       }
       bar.style.width = Math.min(100, ((i + 25) / list.length) * 100) + "%";
-      renderShelf(); renderConf();
+      renderShelf(); renderConf(mode); refreshStars();
     }
-    toast(`${ok} riconosciuti` + (pending.length ? `, ${pending.length} da confermare` : "") + (none ? `, ${none} non trovati` : ""));
+    toast(`${ok} riconosciuti` + (conf ? `, ${conf} da confermare` : "") + (none ? `, ${none} non trovati` : ""));
   } catch (e) { toast(errMsg(e)); }
-  $("imp").disabled = false; setTimeout(() => (pr.style.display = "none"), 800);
+  $(ui.imp).disabled = false; setTimeout(() => (pr.style.display = "none"), 800);
 }
-function renderConf() {
-  $("conf").innerHTML = pending.length ? `<p class="small" style="margin:0">Da confermare (${pending.length}): quale intendevi?</p>` + pending.slice(0, 12).map((p, i) =>
-    `<div class="q"><p>“${esc(p.q.t)}”${p.q.y ? ` (${p.q.y})` : ""}</p><div class="cands">${p.cand.map((c, j) =>
+function renderConf(mode) {
+  const list = pending.map((p, i) => ({ p, i })).filter((x) => x.p.mode === mode);
+  $(UI[mode].conf).innerHTML = list.length ? `<p class="small" style="margin:0">Da confermare (${list.length}): quale intendevi?</p>` + list.slice(0, 12).map(({ p, i }) =>
+    `<div class="q"><p>“${esc(p.q.t)}”${p.q.y ? ` (${p.q.y})` : ""}${p.q.p ? ` · ${PN[p.q.p]}` : ""}</p><div class="cands">${p.cand.map((c, j) =>
       `<button data-i="${i}" data-j="${j}"><img src="${esc(IMG(c.poster, 92))}" alt="">${esc(c.t)}<br>${c.y || ""} · ${c.media === "tv" ? "serie" : "film"}</button>`).join("")}
       <button data-i="${i}" data-j="-1" style="grid-template-columns:auto">Nessuno, tienilo così</button><button data-i="${i}" data-j="-2" style="grid-template-columns:auto">Salta</button></div></div>`).join("") : "";
 }
-$("conf").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const p = pending[+b.dataset.i], j = +b.dataset.j;
-  if (j >= 0) mark(p.cand[j], "visto"); else if (j === -1) mark({ t: p.q.t, y: p.q.y }, "visto");
-  pending.splice(+b.dataset.i, 1); renderConf(); renderShelf(); };
-$("imp").onclick = () => { const v = $("paste").value.trim(); if (!v) { toast("Incolla prima qualche titolo"); return; } $("paste").value = ""; doImport(v); };
-$("file").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { await doImport(await f.text()); } catch { toast("Non riesco a leggere il file"); } e.target.value = ""; };
+function onConf(e) { const b = e.target.closest("button"); if (!b) return; const i = +b.dataset.i, p = pending[i], j = +b.dataset.j; if (!p) return;
+  if (j >= 0) applyImport(p.mode, p.cand[j], p.q.p); else if (j === -1) applyImport(p.mode, { t: p.q.t, y: p.q.y }, p.q.p);
+  pending.splice(i, 1); renderConf("visto"); renderConf("wish"); renderShelf(); refreshStars(); }
+$("conf").onclick = onConf; $("wconf").onclick = onConf;
+for (const mode of ["visto", "wish"]) {
+  const ui = UI[mode];
+  $(ui.imp).onclick = () => { const v = $(ui.paste).value.trim(); if (!v) { toast("Incolla prima qualche titolo"); return; } $(ui.paste).value = ""; doImport(v, mode); };
+  $(ui.file).onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { await doImport(await f.text(), mode); } catch { toast("Non riesco a leggere il file"); } e.target.value = ""; };
+}
+
+/* ---------------- wish list ---------------- */
+let wpf = "";
+function renderWish() {
+  const all = Object.values(wish), list = all.filter((r) => !wpf || r.plat === wpf).sort((a, b) => a.title.localeCompare(b.title, "it"));
+  $("nWish").textContent = all.length;
+  $("wpf").innerHTML = [["", "Tutte"], ...Object.entries(PN)].map(([k, v]) => `<button data-p="${k}" aria-pressed="${k === wpf}">${v}</button>`).join("");
+  $("wgrid").innerHTML = list.map((r) => { const seenIt = marks[r.key]?.kind === "visto";
+    return `<div class="cw wi"><div class="ci">${cover(r)}<span>${esc(r.title)}${r.year ? " · " + r.year : ""}</span>${r.plat ? `<i class="badge p${r.plat}">${PN[r.plat]}</i>` : ""}${seenIt ? `<em>Visto</em>` : ""}</div>${starBtn(r.key, r.title)}</div>`; }).join("")
+    || `<p class="small">${all.length ? "Nessun titolo su questa piattaforma." : "La wish list è vuota: carica qui sotto il tuo elenco, oppure tocca la ☆ sulle locandine in Sfoglia e sui consigli."}</p>`;
+}
+$("wpf").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; wpf = b.dataset.p; renderWish(); };
 
 /* ---------------- quiz ---------------- */
 const I = {
@@ -298,6 +353,7 @@ $("qbody").addEventListener("click", (e) => {
   if (e.target.matches(".rc p")) { e.target.classList.toggle("open"); return; }
   const a = e.target.closest("[data-act]");
   if (a) { const r = recs.find((x) => keyOf(x) === a.dataset.k); if (!r) return;
+    if (a.dataset.act === "visto" && isWish(r)) delWish(keyOf(r));
     if (a.dataset.act === "visto") { mark(r, "visto"); toast(`${r.t} è nella videoteca`); } else { mark(r, "no"); toast(`Ok, niente ${r.t}`); }
     recs = recs.filter((x) => x !== r);
     const nx = pool.find((x) => !recs.includes(x) && !isOut(x));
@@ -327,6 +383,7 @@ async function runPick() {
       if (A.m && c.g.includes(prim(c))) s += 1.2;
       if (A.c === "B" && A.m && (MOOD[A.m]?.[c.media] || []).some((g) => c.g.includes(g))) s += 1;
       if (A.t === "3" && c.media === "movie") s += 0.3;
+      if (isWish(c)) s += 2.5; // dalla wish list: un po' più in alto
       return { ...c, s };
     }).sort((a, b) => b.s - a.s);
     recs = pool.slice(0, 5);
@@ -345,6 +402,7 @@ async function enrich(list) {
 }
 function whyOf(c) {
   const w = [];
+  if (isWish(c)) w.push("è nella tua wish list");
   if (A.m) w.push(MO[A.m]);
   if (A.c) w.push(CO[A.c]);
   const rt = c.det?.runtime;
@@ -355,26 +413,26 @@ function drawRes() {
   const left = pool.filter((x) => !recs.includes(x) && !isOut(x)).length;
   $("qbody").innerHTML = `<h2 id="qh">${recs.length ? "Ecco i tuoi 5 per stasera" : "Niente da proporre"}</h2>` +
     (recs.length ? `<div class="res">${recs.map((c) => { const d = c.det || {}, plats = (d.plats?.length ? d.plats : c.plats || []).filter((p) => PN[p]), why = whyOf(c), k = keyOf(c);
-      return `<article class="rc">${cover(c)}<div class="hd"><h3>${esc(c.t)}</h3>
+      return `<article class="rc">${cover(c)}<div class="hd"><h3>${isWish(c) ? `<span class="star" title="Nella tua wish list">★</span> ` : ""}${esc(c.t)}</h3>
       <div class="meta">${plats.map((p) => `<span class="badge p${p}">${PN[p]}</span>`).join("")}<span>${c.y || ""}</span><span>${c.media === "movie" ? `Film${d.runtime ? ` · ${d.runtime} min` : ""}` : `Serie${d.seasons ? ` · ${d.seasons} stag.` : ""}${d.runtime ? ` · ${d.runtime} min a ep.` : ""}`}</span>${d.genres ? `<span>${esc(d.genres.slice(0, 3).join(", "))}</span>` : ""}<span>★ ${(+c.v).toFixed(1)}</span></div></div>
       <div class="bd"><p>${esc(d.ov || c.ov || "Trama non disponibile.")}</p>${why.length ? `<div class="why">Perché ${esc(why.join(", "))}</div>` : ""}
-      <div class="acts"><button class="btn sec" data-act="visto" data-k="${esc(k)}">Già visto</button><button class="btn sec" data-act="no" data-k="${esc(k)}">Non mi va</button>
+      <div class="acts"><button class="btn sec" data-act="visto" data-k="${esc(k)}">Già visto</button><button class="btn sec" data-act="no" data-k="${esc(k)}">Non mi va</button>${starBtn(k, c.t)}
       ${d.link && /^https:\/\//.test(d.link) ? `<a href="${esc(d.link)}" target="_blank" rel="noopener">Dove vederlo ↗</a>` : ""}</div></div></article>`; }).join("")}</div>`
     : `<p>Con queste risposte non trovo titoli che non hai già visto. Prova a cambiare tipo, tempo o piattaforme.</p>`) +
     `<p class="small">${left} altri titoli in riserva: “Già visto” e “Non mi va” li sostituiscono.</p><div class="qfoot"><button class="btn sec" id="again">Rifai le domande</button></div>`;
 }
 $("go").onclick = openQuiz;
 function showTab(t) {
-  $("home").hidden = t !== "home"; $("videoteca").hidden = t !== "vid";
-  $("tHome").toggleAttribute("aria-current", t === "home"); $("tVid").toggleAttribute("aria-current", t === "vid");
-  if (t === "home") $("tHome").setAttribute("aria-current", "page"); else $("tVid").setAttribute("aria-current", "page");
+  const T = { home: "tHome", vid: "tVid", wish: "tWish" }, M = { home: "home", vid: "videoteca", wish: "wish" };
+  for (const k in T) { $(M[k]).hidden = k !== t; if (k === t) $(T[k]).setAttribute("aria-current", "page"); else $(T[k]).removeAttribute("aria-current"); }
   if (t === "vid") renderShelf();
+  if (t === "wish") renderWish();
 }
 function route() {
   const h = location.hash;
   if (h === "#scegli") { if (!$("quiz").classList.contains("on")) openQuiz(); return; }
   if ($("quiz").classList.contains("on")) closeQuiz();
-  showTab(h === "#videoteca" ? "vid" : "home");
+  showTab(h === "#videoteca" ? "vid" : h === "#wishlist" ? "wish" : "home");
 }
 $("tHome").onclick = (e) => { e.preventDefault(); history.replaceState(null, "", location.pathname + location.search); showTab("home"); };
 addEventListener("hashchange", route);
@@ -384,13 +442,13 @@ function showLogin() { $("login").classList.add("on"); $("app").classList.add("o
 function showApp() {
   $("login").classList.remove("on"); $("app").classList.remove("off");
   $("who").textContent = session?.email || "";
-  renderShelf(); route(); pull(); loadPopular(true);
+  renderShelf(); renderWish(); route(); pull(); loadPopular(true);
 }
 $("lf").onsubmit = async (e) => {
   e.preventDefault(); $("lerr").textContent = "";
   try { await authCall("password", { email: $("le").value.trim(), password: $("lp").value }); showApp(); }
   catch (err) { $("lerr").textContent = /invalid/i.test(err.message) ? "Email o password non corrette" : errMsg(err); }
 };
-$("out").onclick = () => { marks = {}; queue = []; saveLocal(); signOut(); };
+$("out").onclick = () => { marks = {}; wish = {}; queue = []; saveLocal(); signOut(); };
 if (session) showApp(); else showLogin();
 }

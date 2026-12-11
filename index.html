@@ -56,6 +56,7 @@
  <div class="wrap">
   <a href="#" id="tHome" aria-current="page">Sfoglia</a>
   <a href="#videoteca" id="tVid">Videoteca <b id="nVid">0</b></a>
+  <a href="#wishlist" id="tWish">Wish list <b id="nWish">0</b></a>
   <span class="who"><span id="who"></span><button id="out">Esci</button></span>
  </div>
 </nav>
@@ -88,6 +89,28 @@
   </div>
  </div>
 </section>
+</main>
+
+<main id="wish" class="band" hidden>
+ <div class="wrap">
+  <div class="row">
+   <h2>★ Wish list</h2>
+  </div>
+  <p class="small">I titoli che vuoi vedere. Nei consigli del quiz hanno la stellina e salgono un po' in classifica. Quando segni un titolo come visto, esce dalla lista.</p>
+  <div class="seg" role="group" aria-label="Piattaforma" id="wpf" style="flex-wrap:wrap"></div>
+  <div class="cat" id="wgrid"></div>
+  <div class="panel" style="margin-top:22px">
+   <h3>Carica la wish list</h3>
+   <p class="small">Un titolo per riga, con la piattaforma tra parentesi quadre se vuoi: <code>Streghe [Paramount+]</code>. Va bene anche il file in-lista.txt o catalogo.csv.</p>
+   <textarea id="wpaste" placeholder="The Mentalist [Netflix]&#10;Streghe [Paramount+]&#10;Balli proibiti [Prime Video]"></textarea>
+   <div class="acts">
+    <button class="btn teal" id="wimp">Aggiungi alla wish list</button>
+    <label class="btn sec filebtn">Carica file<input type="file" id="wfile" accept=".csv,.txt,text/csv,text/plain"></label>
+   </div>
+   <div class="prog" id="wprog"><div></div></div>
+   <div class="conf" id="wconf"></div>
+  </div>
+ </div>
 </main>
 
 <main id="videoteca" class="shelfband band" hidden>
