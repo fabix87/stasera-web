@@ -49,12 +49,12 @@ async function tm(path: string, params: Record<string, string | number | undefin
   throw new Error("TMDB occupato, riprova tra poco");
 }
 
-// Piattaforme dell'abbonamento: Netflix, Disney+, Prime Video (solo inclusi), discovery+
+// Piattaforme dell'abbonamento: Netflix, Disney+, Prime Video (solo inclusi), Paramount+
 const WANT: Record<string, RegExp> = {
   N: /^netflix( (standard|basic) with ads)?$/i,
   D: /^disney ?(\+|plus)$/i,
   P: /^amazon prime video( with ads)?$/i,
-  X: /^discovery ?(\+|plus)$/i,
+  X: /^paramount ?(\+|plus)( premium| basic with ads| essential)?$/i,
 };
 let PROV: { at: number; map: Record<string, number[]>; names: Record<number, string> } | null = null;
 async function providers() {

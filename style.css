@@ -58,7 +58,7 @@ background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--h) + 14p
 .case .cov{position:absolute;inset:0 0 0 6px;border-radius:2px 4px 4px 2px}
 .out .cov{background:#55607a}
 .badge{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:1px 7px;color:#fff}
-.pN{background:#e50914}.pD{background:#113ccf}.pP{background:#00a8e1}.pX{background:#2b6fe3}
+.pN{background:#e50914}.pD{background:#113ccf}.pP{background:#00a8e1}.pX{background:#0064ff}
 
 /* import */
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}

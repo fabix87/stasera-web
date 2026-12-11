@@ -10,7 +10,7 @@ const CFG = window.STASERA_CONFIG || {};
 const SB = CFG.supabase || {};
 const FN = `${SB.url}/functions/v1/${CFG.fn || "stasera-tmdb"}`;
 const IMG = (p, w = 342) => (p ? `https://image.tmdb.org/t/p/w${w}${p}` : "");
-const PN = { N: "Netflix", D: "Disney+", P: "Prime Video", X: "discovery+" };
+const PN = { N: "Netflix", D: "Disney+", P: "Prime Video", X: "Paramount+" };
 const MO = { R: "ti fa ridere", E: "emoziona", T: "tiene sulle spine", V: "ti porta altrove", P: "fa pensare", L: "è leggero" };
 const CO = { S: "perfetto da solo", C: "da vedere in coppia", A: "da guardare con gli amici", B: "adatto ai bambini" };
 
@@ -263,7 +263,7 @@ const I = {
     return `<svg viewBox="0 0 100 100">${g}</svg>`; },
 };
 const eyes = `<circle cx="38" cy="44" r="5" fill="#1b1d3a"/><circle cx="62" cy="44" r="5" fill="#1b1d3a"/>`;
-const PCOL = { N: "#e50914", D: "#113ccf", P: "#00a8e1", X: "#2b6fe3" };
+const PCOL = { N: "#e50914", D: "#113ccf", P: "#00a8e1", X: "#0064ff" };
 const Q = [
   { id: "k", h: "Film o serie?", o: [["movie", "Un film", "Una storia, una sera", I.film], ["tv", "Una serie", "Qualche episodio", I.serie], ["", "Fa lo stesso", "Sorprendimi", I.pop]] },
   { id: "t", h: "Quanto tempo hai?", o: [["1", "Un'oretta", "Film fino a 100 minuti", I.clock(0.25)], ["2", "Un paio d'ore", "Fino a 2 ore e mezza", I.clock(0.6)], ["3", "Tutta la sera", "Anche un film lungo", I.clock(1)]] },
