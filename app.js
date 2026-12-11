@@ -80,19 +80,19 @@ let marks = ls.get("marks", {}); // key -> {kind,media,tmdb_id,title,year,poster
 let queue = ls.get("queue", []); // modifiche da inviare
 let wish = ls.get("wish", {}); // wish list: key -> {media,tmdb_id,title,year,poster,plat}
 const saveLocal = () => { ls.set("marks", marks); ls.set("wish", wish); ls.set("queue", queue); };
-const keyOf = (c) => (c.id ? `${c.media}:${c.id}` : "t:" + norm(c.t || c.title).replace(/ /g, "-").slice(0, 80));
+const keyOf = (c) => c.key || ((c.id || c.tmdb_id) ? `${c.media}:${c.id || c.tmdb_id}` : "t:" + norm(c.t || c.title).replace(/ /g, "-").slice(0, 80));
 const isOut = (c) => !!marks[keyOf(c)];
 
 function mark(c, kind) {
   const key = keyOf(c);
-  const rec = { key, kind, media: c.id ? c.media : null, tmdb_id: c.id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null };
+  const rec = { key, kind, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null };
   marks[key] = rec; queue.push({ op: "up", rec }); saveLocal(); flush();
 }
 function unmark(key) { delete marks[key]; queue.push({ op: "del", key }); saveLocal(); flush(); }
 const PLAT_OF = (s) => { const n = norm(s); return /netflix/.test(n) ? "N" : /disney/.test(n) ? "D" : /prime|amazon/.test(n) ? "P" : /paramount/.test(n) ? "X" : null; };
 function addWish(c, plat) {
   const key = keyOf(c), old = wish[key] || {};
-  const rec = { key, media: c.id ? c.media : null, tmdb_id: c.id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, plat: plat || old.plat || null };
+  const rec = { key, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, plat: plat || old.plat || null };
   wish[key] = rec; queue.push({ op: "up", t: "stream_wish", rec }); saveLocal(); flush();
 }
 function delWish(key) { delete wish[key]; queue.push({ op: "del", t: "stream_wish", key }); saveLocal(); flush(); }
