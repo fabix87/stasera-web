@@ -284,7 +284,7 @@ function renderQ() {
   $("qbar").style.width = (step / Q.length) * 100 + "%";
   if (step >= Q.length) { runPick(); return; }
   const q = Q[step];
-  $("qbody").innerHTML = `<h2 id="qh">${q.h}</h2><div class="opts">${q.o.map(([v, l, s, svg]) => `<button class="opt" data-v="${v}" aria-pressed="${q.multi ? A.p.includes(v) : A[q.id] === v}">${svg}${l}${s ? `<small>${s}</small>` : ""}</button>`).join("")}</div>` +
+  $("qbody").innerHTML = `<h2 id="qh">${q.h}</h2><div class="opts">${q.o.map(([v, l, s, svg]) => `<button class="opt" data-v="${v}" aria-pressed="${q.multi ? A.p.includes(v) : A[q.id] === v}">${svg}<span class="ol">${l}${s ? `<small>${s}</small>` : ""}</span></button>`).join("")}</div>` +
     (q.multi ? `<div class="qfoot"><button class="btn" id="qgo">Mostrami 5 titoli</button></div>` : "");
 }
 $("qbody").addEventListener("click", (e) => {
