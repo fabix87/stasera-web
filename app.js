@@ -364,13 +364,22 @@ function parseList(txt, mode) {
       const sp = l.match(/^(.*?)\s*[;\t|]\s*(netflix|disney\+?|prime video|amazon prime video|paramount\+?)\s*$/i); if (sp) { p = PLAT_OF(sp[2]); l = sp[1].trim(); }
       const m = l.match(/^(.*?)[\s,(]+((?:19|20)\d\d)\)?$/); return m ? { t: m[1].trim(), y: +m[2], p } : { t: l, y: null, p }; });
 }
-let pending = [];
+let pending = ls.get("pending", []); // titoli da confermare: restano salvati anche ricaricando
+const alias = ls.get("alias", { visto: {}, wish: {} }); // titoli già importati (com'erano scritti nell'elenco)
+const savePending = () => { ls.set("pending", pending); ls.set("alias", alias); };
+function known(mode, t) {
+  const n = norm(t); if (!n) return true;
+  if (alias[mode][n] || pending.some((p) => p.mode === mode && norm(p.q.t) === n)) return true;
+  const recs = mode === "wish" ? Object.values(wish) : Object.values(marks).filter((r) => r.kind === "visto");
+  return recs.some((r) => norm(r.title) === n);
+}
 const UI = { visto: { imp: "imp", prog: "prog", conf: "conf", paste: "paste", file: "file" }, wish: { imp: "wimp", prog: "wprog", conf: "wconf", paste: "wpaste", file: "wfile" } };
-function applyImport(mode, c, plat) { if (mode === "wish") addWish(c, plat); else if (!isOut(c)) mark(c, "visto"); }
+function applyImport(mode, c, plat, q) { if (q) { alias[mode][norm(q)] = 1; savePending(); } if (mode === "wish") addWish(c, plat); else if (!isOut(c)) mark(c, "visto"); }
 async function doImport(txt, mode = "visto") {
   const ui = UI[mode], seen = new Set();
-  const list = parseList(txt, mode).filter((x) => { const k = norm(x.t); if (!k || seen.has(k)) return false; seen.add(k); return true; });
-  if (!list.length) { toast("Non trovo titoli in questo testo"); return; }
+  let skip = 0;
+  const list = parseList(txt, mode).filter((x) => { const k = norm(x.t); if (!k || seen.has(k)) return false; seen.add(k); if (known(mode, x.t)) { skip++; return false; } return true; });
+  if (!list.length) { toast(skip ? `Tutti i ${skip} titoli ci sono già (o sono da confermare qui sotto)` : "Non trovo titoli in questo testo"); return; }
   const pr = $(ui.prog), bar = pr.firstElementChild; pr.style.display = "block"; bar.style.width = "0";
   $(ui.imp).disabled = true;
   let ok = 0, none = 0, conf = 0;
@@ -383,14 +392,14 @@ async function doImport(txt, mode = "visto") {
           const n = norm(m.q.t), same = m.cand.filter((c) => c.media === m.q.m && (norm(c.t) === n || norm(c.ot) === n));
           if (same.length === 1) sure = same[0];
         }
-        if (sure) { applyImport(mode, sure, m.q.p); ok++; }
-        else if (m.cand?.length) { pending.push({ ...m, mode }); conf++; }
-        else { applyImport(mode, { t: m.q.t, y: m.q.y }, m.q.p); none++; }
+        if (sure) { applyImport(mode, sure, m.q.p, m.q.t); ok++; }
+        else if (m.cand?.length) { pending.push({ ...m, mode }); savePending(); conf++; }
+        else { applyImport(mode, { t: m.q.t, y: m.q.y }, m.q.p, m.q.t); none++; }
       }
       bar.style.width = Math.min(100, ((i + 25) / list.length) * 100) + "%";
       renderShelf(); renderConf(mode); refreshStars();
     }
-    toast(`${ok} riconosciuti` + (conf ? `, ${conf} da confermare` : "") + (none ? `, ${none} non trovati` : ""));
+    toast(`${ok} riconosciuti` + (conf ? `, ${conf} da confermare` : "") + (none ? `, ${none} non trovati` : "") + (skip ? `, ${skip} c'erano già` : ""));
   } catch (e) { toast(errMsg(e)); }
   $(ui.imp).disabled = false; setTimeout(() => (pr.style.display = "none"), 800);
 }
@@ -402,9 +411,10 @@ function renderConf(mode) {
       <button data-i="${i}" data-j="-1" style="grid-template-columns:auto">Nessuno, tienilo così</button><button data-i="${i}" data-j="-2" style="grid-template-columns:auto">Salta</button></div></div>`).join("") : "";
 }
 function onConf(e) { const b = e.target.closest("button"); if (!b) return; const i = +b.dataset.i, p = pending[i], j = +b.dataset.j; if (!p) return;
-  if (j >= 0) applyImport(p.mode, p.cand[j], p.q.p); else if (j === -1) applyImport(p.mode, { t: p.q.t, y: p.q.y }, p.q.p);
-  pending.splice(i, 1); renderConf("visto"); renderConf("wish"); renderShelf(); refreshStars(); }
+  if (j >= 0) applyImport(p.mode, p.cand[j], p.q.p, p.q.t); else if (j === -1) applyImport(p.mode, { t: p.q.t, y: p.q.y }, p.q.p, p.q.t); else alias[p.mode][norm(p.q.t)] = 1;
+  pending.splice(i, 1); savePending(); renderConf("visto"); renderConf("wish"); renderShelf(); refreshStars(); }
 $("conf").onclick = onConf; $("wconf").onclick = onConf;
+renderConf("visto"); renderConf("wish");
 for (const mode of ["visto", "wish"]) {
   const ui = UI[mode];
   $(ui.imp).onclick = () => { const v = $(ui.paste).value.trim(); if (!v) { toast("Incolla prima qualche titolo"); return; } $(ui.paste).value = ""; doImport(v, mode); };
