@@ -152,12 +152,16 @@ async function fillGenres() {
     // titoli non trovati su TMDB: un nuovo tentativo, una volta sola per titolo
     let found = 0;
     for (const [isWishList, store] of [[false, () => marks], [true, () => wish]]) {
-      const todo = Object.values(store()).filter((r) => !r.tmdb_id && (isWishList || r.kind === "visto") && !tried["m:" + r.key]);
-      for (let i = 0; i < todo.length; i += 25) {
-        const part = todo.slice(i, i + 25);
-        const { items } = await api("match", { titles: part.map((r) => ({ t: r.title, y: r.year || null })) });
-        items.forEach((x, j) => { const old = part[j]; tried["m:" + old.key] = 1; if (x.sure && store()[old.key]) { replaceRec(old, x.sure, isWishList, true); found++; } });
-        ls.set("tried", tried);
+      // 1° giro: titolo intero; 2° giro: solo il nome della serie prima dei due punti ("Serie: episodio")
+      for (const [tag, q] of [["m:", (r) => r.title], ["m2:", (r) => (/:/.test(r.title) ? r.title.split(":")[0].trim() : "")]]) {
+        const todo = Object.values(store()).filter((r) => !r.tmdb_id && (isWishList || r.kind === "visto") && !tried[tag + r.key] && q(r));
+        for (let i = 0; i < todo.length; i += 25) {
+          const part = todo.slice(i, i + 25);
+          const { items } = await api("match", { titles: part.map((r) => ({ t: q(r), y: tag === "m:" ? r.year || null : null })) });
+          items.forEach((x, j) => { const old = part[j]; tried[tag + old.key] = 1; if (x.sure && store()[old.key] && !store()[keyOf({ media: x.sure.media, id: x.sure.id })]) { replaceRec(old, x.sure, isWishList, true); found++; }
+            else if (x.sure && store()[old.key]) { isWishList ? delWish(old.key) : unmark(old.key); found++; } });
+          ls.set("tried", tried);
+        }
       }
     }
     if (found) { renderShelf(); renderWish(); toast(`Trovati online ${found} titoli che mancavano`); }
