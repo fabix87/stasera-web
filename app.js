@@ -134,7 +134,7 @@ async function fillGenres() {
   filling = true;
   try {
     for (const [tb, store] of [["stream_marks", () => marks], ["stream_wish", () => wish]]) {
-      const todo = Object.values(store()).filter((r) => r.tmdb_id && r.media && !Array.isArray(r.genres) && (tb === "stream_wish" || r.kind === "visto"));
+      const todo = Object.values(store()).filter((r) => r.tmdb_id && r.media && (tb === "stream_wish" || r.kind === "visto") && (!Array.isArray(r.genres) || (!r.poster && !tried["p:" + r.key])));
       for (let i = 0; i < todo.length; i += 40) {
         const part = todo.slice(i, i + 40);
         const { items } = await api("genres", { items: part.map((r) => ({ media: r.media, id: r.tmdb_id })) });
@@ -142,14 +142,36 @@ async function fillGenres() {
         const recs = [];
         for (const r of part) { const x = got.get(r.media + ":" + r.tmdb_id); if (!x) continue;
           const cur = store()[r.key]; if (!cur) continue;
-          cur.genres = x.g || []; if (!cur.year && x.y) cur.year = x.y;
+          tried["p:" + r.key] = 1;
+          cur.genres = x.g || []; if (!cur.year && x.y) cur.year = x.y; if (!cur.poster && x.poster) cur.poster = x.poster;
           const { created_at, ...rec } = cur; recs.push(rec); }
         if (recs.length) await rest(`${tb}?on_conflict=user_id,key`, { method: "POST", body: recs, prefer: "resolution=merge-duplicates,return=minimal" });
-        saveLocal(); renderShelf(); renderWish();
+        saveLocal(); ls.set("tried", tried); renderShelf(); renderWish();
       }
     }
-  } catch (e) { if (!offline(e)) console.warn("generi", e); }
+    // titoli non trovati su TMDB: un nuovo tentativo, una volta sola per titolo
+    let found = 0;
+    for (const [isWishList, store] of [[false, () => marks], [true, () => wish]]) {
+      const todo = Object.values(store()).filter((r) => !r.tmdb_id && (isWishList || r.kind === "visto") && !tried["m:" + r.key]);
+      for (let i = 0; i < todo.length; i += 25) {
+        const part = todo.slice(i, i + 25);
+        const { items } = await api("match", { titles: part.map((r) => ({ t: r.title, y: r.year || null })) });
+        items.forEach((x, j) => { const old = part[j]; tried["m:" + old.key] = 1; if (x.sure && store()[old.key]) { replaceRec(old, x.sure, isWishList, true); found++; } });
+        ls.set("tried", tried);
+      }
+    }
+    if (found) { renderShelf(); renderWish(); toast(`Trovati online ${found} titoli che mancavano`); }
+  } catch (e) { if (!offline(e)) console.warn("dati mancanti", e); }
   filling = false;
+}
+let tried = ls.get("tried", {});
+// sostituisce un titolo (non trovato o sbagliato) con quello giusto di TMDB
+function replaceRec(old, c, isWishList, quiet) {
+  const nk = keyOf({ media: c.media, id: c.id });
+  if (isWishList) { if (nk !== old.key) delWish(old.key); addWish(c, old.plat); }
+  else { if (nk !== old.key) unmark(old.key); mark(c, old.kind || "visto"); }
+  if (!quiet) { renderShelf(); renderWish(); }
+  return nk;
 }
 addEventListener("online", () => { flush(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) pull(); });
@@ -222,6 +244,9 @@ function wireF(id, key, redraw) {
 const countLine = (n, tot, what) => (n === tot ? `${tot} ${what}` : `${n} di ${tot} ${what}`);
 
 /* ---------------- scaffale ---------------- */
+const SPT = ["#1b1d3a", "#222a4a", "#1d2b3a", "#2a2238"]; // dorsi: toni scuri uniformi
+const GCOL = { Azione: "#e63946", Avventura: "#f4a261", Animazione: "#06d6a0", Commedia: "#ffb703", Crime: "#8d99ae", Documentario: "#90be6d", Dramma: "#4cc9f0", Famiglia: "#f9c74f",
+  Bambini: "#f9c74f", Fantasy: "#b388eb", Fantascienza: "#3a86ff", Storia: "#c08552", Horror: "#9d0208", Musica: "#ff70a6", Mistero: "#7b2cbf", Romantico: "#ef476f", Thriller: "#6c757d", Guerra: "#606c38", Western: "#bc6c25" };
 let view = ls.get("view", "case");
 const GAP = 14, PAD = 14;
 function renderShelf() {
@@ -244,17 +269,17 @@ function renderShelf() {
   } else if (!sp) {
     let html = "";
     for (const [g, items] of groups) { html += gh(g, items.length);
-    for (let i = 0; i < items.length; i += 4) html += `<div class="srow cases">${items.slice(i, i + 4).map((r) => `<div class="slot"><div class="case${r.tmdb_id ? "" : " out"}">${cover(r)}</div>${xBtn(r)}</div>`).join("")}</div>` + plank; }
+    for (let i = 0; i < items.length; i += 4) html += `<div class="srow cases">${items.slice(i, i + 4).map((r) => `<div class="slot"><div class="case${r.tmdb_id ? "" : " out"}" data-open="${esc(r.key)}" role="button" tabindex="0" aria-label="Scheda di ${esc(r.title)}">${cover(r)}</div>${xBtn(r)}</div>`).join("")}</div>` + plank; }
     sh.innerHTML = html;
   } else {
     // dorsi: stessa altezza delle custodie, spessore in proporzione (14 mm su 190)
-    const h = Math.round(caseH), w = Math.max(16, Math.round(h * 14 / 190) + 2), fs = Math.max(10, Math.round(w * 0.62));
+    const h = Math.round(caseH), w = Math.max(26, Math.round(h * 14 / 190) + 6), fs = Math.max(13, Math.round(w * 0.56));
     const per = Math.max(1, Math.floor((W - 2 * PAD + 3) / (w + 3)));
     let html = "";
     for (const [g, items] of groups) { html += gh(g, items.length);
     for (let i = 0; i < items.length; i += per) html += `<div class="srow">${items.slice(i, i + per).map((r) => {
-      const hh = hash(r.title), col = PAL[hh % PAL.length];
-      return `<div class="slot"><div class="spine" style="width:${w}px;height:${h}px;font-size:${fs}px;background:linear-gradient(90deg,${col[1]},${col[0]})" title="${esc(r.title)}">${esc(r.title)}</div></div>`; }).join("")}</div>` + plank; }
+      const tone = SPT[hash(r.title) % SPT.length], gc = GCOL[gLabels(r)[0]] || "#8a8fb3";
+      return `<div class="slot"><button class="spine" data-open="${esc(r.key)}" style="width:${w}px;height:${h}px;font-size:${fs}px;--sp:${tone};--gc:${gc}" title="${esc(r.title)}${r.year ? " (" + r.year + ")" : ""}"><span>${esc(r.title)}</span></button></div>`; }).join("")}</div>` + plank; }
     sh.innerHTML = html;
   }
   if (items.length) {
@@ -269,7 +294,7 @@ const shelfRO = new ResizeObserver(() => { const w = $("shelf").clientWidth; if 
 shelfRO.observe($("shelf"));
 wireF("vf", "vid", () => renderShelf());
 $("shelf").addEventListener("click", (e) => { if (e.target.dataset.f === "reset") { Object.assign(F.vid, FDEF, { s: F.vid.s }); ls.set("f.vid", { ...F.vid, q: undefined }); renderShelf(); } });
-$("shelf").addEventListener("click", (e) => { const b = e.target.closest(".x"); if (b) { const r = marks[b.dataset.k]; unmark(b.dataset.k); renderShelf(); toast(`Tolto: ${r.title}`); } });
+$("shelf").addEventListener("click", (e) => { const o = !e.target.closest(".x") && e.target.closest("[data-open]"); if (o) { const r = marks[o.dataset.open]; if (r) openSheet(r, false); return; } const b = e.target.closest(".x"); if (b) { const r = marks[b.dataset.k]; unmark(b.dataset.k); renderShelf(); toast(`Tolto: ${r.title}`); } });
 $("vSp").onclick = () => { view = "spine"; ls.set("view", view); renderShelf(); };
 $("vCa").onclick = () => { view = "case"; ls.set("view", view); renderShelf(); };
 
@@ -277,7 +302,7 @@ $("vCa").onclick = () => { view = "case"; ls.set("view", view); renderShelf(); }
 const starBtn = (k, t) => `<button class="wst" data-w="${esc(k)}" aria-pressed="${!!wish[k]}" aria-label="Wish list: ${esc(t)}">${wish[k] ? "★" : "☆"}</button>`;
 function refreshStars() {
   document.querySelectorAll(".wst").forEach((b) => { const on = !!wish[b.dataset.w]; b.setAttribute("aria-pressed", on); b.textContent = on ? "★" : "☆"; });
-  $("nWish").textContent = Object.keys(wish).length; renderWish();
+  $("nWish").textContent = Object.keys(wish).length; renderWish(); if (sheetRec) drawSheet();
 }
 let bm = "movie", bpage = 1, shown = new Map();
 function catHtml(list) {
@@ -390,11 +415,60 @@ function renderWish() {
   fbar("wf", f, all, true);
   $("wcount").textContent = all.length ? countLine(list.length, all.length, "titoli") : "";
   $("wgrid").innerHTML = groupsOf(list, f).map(([g, items]) => (g ? `<div class="sgrp"><b>${esc(g)}</b><span>${items.length}</span></div>` : "") + items.map((r) => { const seenIt = marks[r.key]?.kind === "visto";
-    return `<div class="cw wi"><div class="ci">${cover(r)}<span>${esc(r.title)}${r.year ? " · " + r.year : ""}</span>${r.plat ? `<i class="badge p${r.plat}">${PN[r.plat]}</i>` : ""}${seenIt ? `<em>Visto</em>` : ""}</div>${starBtn(r.key, r.title)}</div>`; }).join("")).join("")
+    return `<div class="cw wi"><div class="ci" data-open="${esc(r.key)}" role="button" tabindex="0">${cover(r)}<span>${esc(r.title)}${r.year ? " · " + r.year : ""}</span>${r.plat ? `<i class="badge p${r.plat}">${PN[r.plat]}</i>` : ""}${seenIt ? `<em>Visto</em>` : ""}</div>${starBtn(r.key, r.title)}</div>`; }).join("")).join("")
     || `<p class="small">${all.length ? "Nessun titolo con questi filtri." : "La wish list è vuota: carica qui sotto il tuo elenco, oppure tocca la ☆ sulle locandine in Sfoglia e sui consigli."}</p>`;
 }
 $("wpf").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; F.wish.p = b.dataset.p; const { q, ...r } = F.wish; ls.set("f.wish", r); renderWish(); };
 wireF("wf", "wish", () => renderWish());
+$("wgrid").addEventListener("click", (e) => { if (e.target.closest(".wst")) return; const o = e.target.closest("[data-open]"); if (o && wish[o.dataset.open]) openSheet(wish[o.dataset.open], true); });
+for (const id of ["shelf", "wgrid"]) $(id).addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.dataset.open) { e.preventDefault(); e.target.click(); } });
+
+/* ---------------- scheda del titolo ---------------- */
+const DET = new Map();
+let sheetRec = null, sheetWish = false;
+function fmtDate(d) { try { return new Date(d + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "long", year: "numeric" }); } catch { return d; } }
+function openSheet(r, isWishList) {
+  sheetRec = r; sheetWish = isWishList;
+  $("sheet").classList.add("on"); document.body.style.overflow = "hidden";
+  drawSheet();
+  if (r.tmdb_id && r.media && !DET.has(r.key)) api("details", { items: [{ media: r.media, id: r.tmdb_id }] }).then(({ items }) => { if (items[0]) DET.set(r.key, items[0]); if (sheetRec === r) drawSheet(); }).catch((e) => { DET.set(r.key, { err: errMsg(e) }); if (sheetRec === r) drawSheet(); });
+  $("shx").focus();
+}
+function closeSheet() { $("sheet").classList.remove("on"); document.body.style.overflow = ""; sheetRec = null; }
+function drawSheet() {
+  const r = sheetRec; if (!r) return;
+  const d = DET.get(r.key), seen = marks[r.key]?.kind === "visto", inW = !!wish[r.key];
+  const tipo = r.media === "movie" ? "Film" : r.media === "tv" ? "Serie" : "";
+  let info = "";
+  if (!r.tmdb_id) info = `<p class="small">Questo titolo non è stato trovato su TMDB, quindi mancano locandina e dati. Cercalo qui sotto e scegli quello giusto.</p>
+    <div class="shs"><input type="search" id="shq" value="${esc(r.title)}" aria-label="Titolo da cercare"><button class="btn teal" id="shgo">Cerca</button></div><div id="shres"></div>`;
+  else if (!d) info = `<div class="load"><div class="spin"></div></div>`;
+  else if (d.err) info = `<p class="small">${esc(d.err)}</p>`;
+  else {
+    const meta = [tipo + (r.media === "movie" && d.runtime ? ` · ${d.runtime} min` : "") + (r.media === "tv" && d.seasons ? ` · ${d.seasons} stagion${d.seasons > 1 ? "i" : "e"}` : ""), d.date ? fmtDate(d.date) : r.year].filter(Boolean);
+    info = `<div class="shmeta">${meta.map((m) => `<span>${esc(m)}</span>`).join("")}${d.v ? `<span class="shv">★ ${d.v.toFixed(1)}<small>/10 · ${d.n} voti</small></span>` : ""}</div>
+      ${d.genres?.length ? `<p class="shg">${d.genres.map((g) => `<i>${esc(g)}</i>`).join("")}</p>` : ""}
+      ${d.dir?.length ? `<p><b>${r.media === "tv" ? "Ideata da" : "Regia"}:</b> ${esc(d.dir.join(", "))}</p>` : ""}
+      ${d.cast?.length ? `<p><b>Con:</b> ${esc(d.cast.join(", "))}</p>` : ""}
+      ${d.tagline ? `<p class="shtag">“${esc(d.tagline)}”</p>` : ""}
+      <p class="shov">${esc(d.ov || "Trama non disponibile.")}</p>
+      <p class="shpl">${d.plats?.length ? `Ora su: ${d.plats.map((p) => `<span class="badge p${p}">${PN[p]}</span>`).join(" ")}` : "Ora non è incluso nei tuoi abbonamenti."}${d.link ? ` <a href="${esc(d.link)}" target="_blank" rel="noopener">Dove vederlo ↗</a>` : ""}</p>`;
+  }
+  const poster = r.poster || d?.poster;
+  $("shbody").innerHTML = `<div class="shtop"><div class="shcov">${cover({ title: r.title, poster })}</div><div><h2 id="sht">${esc(d?.t || r.title)}</h2>${d?.ot && d.ot !== d.t ? `<p class="small">${esc(d.ot)}</p>` : ""}${!d && r.year ? `<p class="small">${tipo} · ${r.year}</p>` : ""}
+    <div class="shacts">${starBtn(r.key, r.title)}<span class="small">${inW ? "Nella wish list" : "Aggiungi alla wish list"}</span></div></div></div>${info}
+    <div class="acts shfoot">${seen ? `<button class="btn sec" id="shun">Togli dalla videoteca</button>` : `<button class="btn teal" id="shseen">Già visto</button>`}</div>`;
+  if ($("shseen")) $("shseen").onclick = () => { mark(r, "visto"); if (wish[r.key]) delWish(r.key); toast(`In videoteca: ${r.title}`); renderShelf(); refreshStars(); drawSheet(); };
+  if ($("shun")) $("shun").onclick = () => { unmark(r.key); toast(`Tolto: ${r.title}`); renderShelf(); renderWish(); closeSheet(); };
+  if ($("shgo")) { const go = async () => { const q = $("shq").value.trim(); if (!q) return; $("shres").innerHTML = `<div class="load"><div class="spin"></div></div>`;
+      try { const { items } = await api("search", { q }); $("shres").innerHTML = items.length ? `<div class="shlist">${items.slice(0, 8).map((c, i) => `<button data-i="${i}">${cover(c)}<span>${esc(c.t)}<small>${c.media === "movie" ? "Film" : "Serie"}${c.y ? " · " + c.y : ""}</small></span></button>`).join("")}</div>` : `<p class="small">Nessun risultato.</p>`;
+        $("shres").onclick = (e) => { const b = e.target.closest("[data-i]"); if (!b) return; const c = items[+b.dataset.i]; const nk = replaceRec(r, c, sheetWish); toast(`Aggiornato: ${c.t}`); openSheet((sheetWish ? wish : marks)[nk], sheetWish); };
+      } catch (e) { $("shres").innerHTML = `<p class="small">${esc(errMsg(e))}</p>`; } };
+    $("shgo").onclick = go; $("shq").onkeydown = (e) => { if (e.key === "Enter") go(); }; }
+}
+$("shx").onclick = closeSheet;
+$("sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("sheet").classList.contains("on")) closeSheet(); });
 
 /* ---------------- quiz ---------------- */
 const I = {

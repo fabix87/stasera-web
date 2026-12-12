@@ -131,7 +131,7 @@ async function details(b: any) {
   const items = (b.items || []).slice(0, 10);
   const out = await pool(items, 5, async (it: any) => {
     const media = it.media === "tv" ? "tv" : "movie";
-    const d = await tm(`/${media}/${+it.id}`, { language: LANG, append_to_response: "watch/providers" });
+    const d = await tm(`/${media}/${+it.id}`, { language: LANG, append_to_response: "watch/providers,credits" });
     let ov = d.overview || "";
     if (!ov) { try { ov = (await tm(`/${media}/${+it.id}`, { language: "en-US" })).overview || ""; } catch { /* niente */ } }
     const wp = d["watch/providers"]?.results?.[REGION] || {};
@@ -141,6 +141,13 @@ async function details(b: any) {
       runtime: media === "movie" ? d.runtime || null : (d.episode_run_time || [])[0] || d.last_episode_to_air?.runtime || null,
       seasons: d.number_of_seasons || null,
       ov, genres: (d.genres || []).map((g: any) => g.name), link: wp.link || null, plats,
+      t: d.title || d.name || "", ot: d.original_title || d.original_name || "", y: year(d.release_date || d.first_air_date),
+      date: d.release_date || d.first_air_date || null, poster: d.poster_path || null, v: d.vote_average || 0, n: d.vote_count || 0,
+      tagline: d.tagline || "", g: (d.genres || []).map((g: any) => g.id),
+      dir: media === "movie"
+        ? (d.credits?.crew || []).filter((c: any) => c.job === "Director").map((c: any) => c.name).slice(0, 3)
+        : (d.created_by || []).map((c: any) => c.name).slice(0, 3),
+      cast: (d.credits?.cast || []).slice(0, 5).map((c: any) => c.name),
     };
   });
   return { items: out.filter(Boolean) };
@@ -153,7 +160,7 @@ async function search(b: any) {
   return { items: (d.results || []).filter((x: any) => x.media_type === "movie" || x.media_type === "tv").slice(0, 12).map((x: any) => compact(x, x.media_type)) };
 }
 
-const norm = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s: string) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ").trim();
 async function match(b: any) {
   const titles = (b.titles || []).slice(0, 25);
   const out = await pool(titles, 8, async (q: any) => {
@@ -186,7 +193,7 @@ async function genres(b: any) {
   const out = await pool(items, 8, async (it: any) => {
     const media = it.media === "tv" ? "tv" : "movie";
     const d = await tm(`/${media}/${+it.id}`, { language: LANG });
-    return { id: d.id, media, g: (d.genres || []).map((g: any) => g.id), y: year(d.release_date || d.first_air_date) };
+    return { id: d.id, media, g: (d.genres || []).map((g: any) => g.id), y: year(d.release_date || d.first_air_date), poster: d.poster_path || null };
   });
   return { items: out.filter(Boolean) };
 }
