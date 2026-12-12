@@ -251,3 +251,11 @@ code{background:var(--card);border-radius:6px;padding:1px 6px}
  .hero .go{padding:8px 12px;font-size:15px;min-height:56px}
  .hero .go span{font-size:24px}
 }
+/* titolo al centro, Start centrato */
+.hero .wrap{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important}
+.hero svg.art{justify-self:start}
+.hero .ttl{text-align:center}
+.hero .go{justify-self:end;justify-content:center;gap:4px;align-self:center}
+.hero .go svg.arr{display:block;width:40px;height:24px;max-height:none;transition:transform .15s}
+.hero .go:hover svg.arr{transform:translateX(5px)}
+@media(max-width:600px){.hero .go svg.arr{width:32px;height:20px}}

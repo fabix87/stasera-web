@@ -1,7 +1,7 @@
 // Copia dell'app sul dispositivo, per aprirla anche senza rete.
 // File dell'app: prima la rete, se manca la copia. Locandine e font: la copia, se c'è.
 // Le chiamate a Supabase e TMDB non passano di qui.
-const CACHE = "stasera-app-20261212-8";
+const CACHE = "stasera-app-20261212-9";
 const IMG = "stasera-img-v1";
 const CORE = ["./", "index.html", "style.css", "config.js", "app.js", "manifest.webmanifest", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"];
 const STATIC = /^https:\/\/(image\.tmdb\.org|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
