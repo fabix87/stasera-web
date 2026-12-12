@@ -81,18 +81,19 @@ let queue = ls.get("queue", []); // modifiche da inviare
 let wish = ls.get("wish", {}); // wish list: key -> {media,tmdb_id,title,year,poster,plat}
 const saveLocal = () => { ls.set("marks", marks); ls.set("wish", wish); ls.set("queue", queue); };
 const keyOf = (c) => c.key || ((c.id || c.tmdb_id) ? `${c.media}:${c.id || c.tmdb_id}` : "t:" + norm(c.t || c.title).replace(/ /g, "-").slice(0, 80));
+const GEN = (c) => (Array.isArray(c.g) && c.g.length ? c.g : Array.isArray(c.genres) && c.genres.length && typeof c.genres[0] === "number" ? c.genres : null);
 const isOut = (c) => !!marks[keyOf(c)];
 
 function mark(c, kind) {
   const key = keyOf(c);
-  const rec = { key, kind, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null };
+  const rec = { key, kind, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, genres: GEN(c) };
   marks[key] = rec; queue.push({ op: "up", rec }); saveLocal(); flush();
 }
 function unmark(key) { delete marks[key]; queue.push({ op: "del", key }); saveLocal(); flush(); }
 const PLAT_OF = (s) => { const n = norm(s); return /netflix/.test(n) ? "N" : /disney/.test(n) ? "D" : /prime|amazon/.test(n) ? "P" : /paramount/.test(n) ? "X" : null; };
 function addWish(c, plat) {
   const key = keyOf(c), old = wish[key] || {};
-  const rec = { key, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, plat: plat || old.plat || null };
+  const rec = { key, media: (c.id || c.tmdb_id) ? c.media : null, tmdb_id: c.id || c.tmdb_id || null, title: c.t || c.title, year: c.y || c.year || null, poster: c.poster || null, plat: plat || old.plat || null, genres: GEN(c) || old.genres || null };
   wish[key] = rec; queue.push({ op: "up", t: "stream_wish", rec }); saveLocal(); flush();
 }
 function delWish(key) { delete wish[key]; queue.push({ op: "del", t: "stream_wish", key }); saveLocal(); flush(); }
@@ -117,14 +118,38 @@ async function pull() {
   try {
     await flush();
     const [rows, wrows] = await Promise.all([
-      rest("stream_marks?select=key,kind,media,tmdb_id,title,year,poster&order=title"),
-      rest("stream_wish?select=key,media,tmdb_id,title,year,poster,plat&order=created_at.desc").catch(() => null),
+      rest("stream_marks?select=key,kind,media,tmdb_id,title,year,poster,genres&order=title"),
+      rest("stream_wish?select=key,media,tmdb_id,title,year,poster,plat,genres,created_at&order=created_at.desc").catch(() => null),
     ]);
     if (queue.length) return; // modifiche arrivate nel frattempo: si riprova alla prossima apertura
     marks = Object.fromEntries(rows.map((r) => [r.key, r]));
     if (wrows) wish = Object.fromEntries(wrows.map((r) => [r.key, r]));
-    saveLocal(); renderShelf(); renderWish();
+    saveLocal(); renderShelf(); renderWish(); fillGenres();
   } catch (e) { if (!offline(e)) toast(errMsg(e)); }
+}
+// completa genere e anno dei titoli salvati prima che esistessero i filtri
+let filling = false;
+async function fillGenres() {
+  if (filling || !session) return;
+  filling = true;
+  try {
+    for (const [tb, store] of [["stream_marks", () => marks], ["stream_wish", () => wish]]) {
+      const todo = Object.values(store()).filter((r) => r.tmdb_id && r.media && !Array.isArray(r.genres) && (tb === "stream_wish" || r.kind === "visto"));
+      for (let i = 0; i < todo.length; i += 40) {
+        const part = todo.slice(i, i + 40);
+        const { items } = await api("genres", { items: part.map((r) => ({ media: r.media, id: r.tmdb_id })) });
+        const got = new Map(items.map((x) => [x.media + ":" + x.id, x]));
+        const recs = [];
+        for (const r of part) { const x = got.get(r.media + ":" + r.tmdb_id); if (!x) continue;
+          const cur = store()[r.key]; if (!cur) continue;
+          cur.genres = x.g || []; if (!cur.year && x.y) cur.year = x.y;
+          const { created_at, ...rec } = cur; recs.push(rec); }
+        if (recs.length) await rest(`${tb}?on_conflict=user_id,key`, { method: "POST", body: recs, prefer: "resolution=merge-duplicates,return=minimal" });
+        saveLocal(); renderShelf(); renderWish();
+      }
+    }
+  } catch (e) { if (!offline(e)) console.warn("generi", e); }
+  filling = false;
 }
 addEventListener("online", () => { flush(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && session) pull(); });
@@ -141,45 +166,109 @@ function cover(c) {
   return `<div class="cov${p ? " img" : ""}">${motif(hash(t))}${p ? `<img src="${esc(IMG(p, 342))}" alt="" loading="lazy">` : ""}<b>${esc(t)}</b></div>`;
 }
 
+/* ---------------- filtri e ordinamento ---------------- */
+// generi TMDB (film e serie) raccolti in etichette italiane comuni
+const GL = { 28: ["Azione"], 12: ["Avventura"], 10759: ["Azione", "Avventura"], 16: ["Animazione"], 35: ["Commedia"], 80: ["Crime"], 99: ["Documentario"], 18: ["Dramma"],
+  10751: ["Famiglia"], 10762: ["Bambini"], 14: ["Fantasy"], 878: ["Fantascienza"], 10765: ["Fantascienza", "Fantasy"], 36: ["Storia"], 27: ["Horror"], 10402: ["Musica"],
+  9648: ["Mistero"], 10749: ["Romantico"], 53: ["Thriller"], 10752: ["Guerra"], 10768: ["Guerra"], 37: ["Western"], 10770: ["Film TV"], 10763: ["Notizie"], 10764: ["Reality"], 10766: ["Soap"], 10767: ["Talk show"] };
+const gLabels = (r) => [...new Set((r.genres || []).flatMap((id) => GL[id] || []))];
+const FDEF = { q: "", m: "", g: "", d: "", s: "az", st: "", p: "" };
+const F = { vid: { ...FDEF, ...ls.get("f.vid", {}) }, wish: { ...FDEF, ...ls.get("f.wish", {}) } };
+F.vid.q = F.wish.q = "";
+const decade = (y) => (y ? Math.floor(y / 10) * 10 : 0);
+const decLabel = (d) => (d ? (d >= 2000 ? `${d}–${d + 9}` : `Anni '${String(d).slice(2)}`) : "Anno sconosciuto");
+function applyF(list, f, wishMode) {
+  const q = norm(f.q);
+  let out = list.filter((r) => (!f.m || r.media === f.m) && (!f.g || gLabels(r).includes(f.g)) && (!f.d || decade(r.year) === +f.d) && (!q || norm(r.title).includes(q)));
+  if (wishMode) out = out.filter((r) => (!f.p || r.plat === f.p) && (!f.st || (f.st === "seen") === (marks[r.key]?.kind === "visto")));
+  const az = (a, b) => a.title.localeCompare(b.title, "it");
+  const cmp = { az, za: (a, b) => -az(a, b), yd: (a, b) => (b.year || 0) - (a.year || 0) || az(a, b), ya: (a, b) => (a.year || 9999) - (b.year || 9999) || az(a, b),
+    g: (a, b) => { const x = gLabels(a)[0], y = gLabels(b)[0]; return (!x - !y) || (x && y ? x.localeCompare(y, "it") : 0) || az(a, b); }, new: (a, b) => String(b.created_at || "9").localeCompare(String(a.created_at || "9")) }[f.s] || az;
+  return out.sort(cmp);
+}
+// gruppi con etichetta quando si ordina per genere o per anno
+function groupsOf(list, f) {
+  if (f.s === "g") return grp(list, (r) => gLabels(r)[0] || "Genere sconosciuto");
+  if (f.s === "yd" || f.s === "ya") return grp(list, (r) => decLabel(decade(r.year)));
+  return [["", list]];
+}
+function grp(list, by) { const m = new Map(); for (const r of list) { const k = by(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); } return [...m]; }
+function fbar(id, f, base, wishMode) {
+  const opt = (v, l, cur) => `<option value="${esc(v)}"${String(cur) === String(v) ? " selected" : ""}>${esc(l)}</option>`;
+  const gs = [...new Set(base.flatMap(gLabels))].sort((a, b) => a.localeCompare(b, "it"));
+  const ds = [...new Set(base.map((r) => decade(r.year)).filter(Boolean))].sort((a, b) => b - a);
+  const sel = (k, label, opts) => `<label class="fsel${f[k] && !(k === "s" && f[k] === "az") ? " on" : ""}"><span>${label}</span><select data-f="${k}">${opts}</select></label>`;
+  const el = $(id);
+  const html = `<div class="fq"><input type="search" data-f="q" placeholder="Cerca un titolo" value="${esc(f.q)}" aria-label="Cerca un titolo"></div><div class="fsels">` +
+    (wishMode ? sel("st", "Stato", opt("", "Tutti", f.st) + opt("todo", "Da vedere", f.st) + opt("seen", "Già visti", f.st)) : "") +
+    sel("m", "Tipo", opt("", "Film e serie", f.m) + opt("movie", "Film", f.m) + opt("tv", "Serie", f.m)) +
+    sel("g", "Genere", opt("", "Tutti", f.g) + gs.map((g) => opt(g, g, f.g)).join("")) +
+    sel("d", "Anni", opt("", "Tutti", f.d) + ds.map((d) => opt(d, decLabel(d), f.d)).join("")) +
+    sel("s", "Ordina", opt("az", "A → Z", f.s) + opt("za", "Z → A", f.s) + opt("yd", "Più recenti", f.s) + opt("ya", "Più vecchi", f.s) + opt("g", "Per genere", f.s) + (wishMode ? opt("new", "Aggiunti ora", f.s) : "")) +
+    `<button class="freset" data-f="reset"${["m", "g", "d", "st", "p"].some((k) => f[k]) || f.q ? "" : " hidden"}>Azzera</button></div>`;
+  if (el.dataset.h !== html.replace(/value="[^"]*"/, "")) { // non ridisegnare mentre si scrive
+    const foc = document.activeElement === el.querySelector("input");
+    el.innerHTML = html; el.dataset.h = html.replace(/value="[^"]*"/, "");
+    if (foc) { const i = el.querySelector("input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  }
+}
+function wireF(id, key, redraw) {
+  const el = $(id), f = F[key];
+  const save = () => { const { q, ...rest } = f; ls.set("f." + key, rest); redraw(); };
+  el.addEventListener("input", (e) => { if (e.target.dataset.f === "q") { f.q = e.target.value; redraw(); } });
+  el.addEventListener("change", (e) => { const k = e.target.dataset.f; if (k && k !== "q") { f[k] = e.target.value; save(); } });
+  el.addEventListener("click", (e) => { if (e.target.dataset.f === "reset") { Object.assign(f, FDEF, { s: f.s }); save(); } });
+}
+const countLine = (n, tot, what) => (n === tot ? `${tot} ${what}` : `${n} di ${tot} ${what}`);
+
 /* ---------------- scaffale ---------------- */
 let view = ls.get("view", "case");
 const GAP = 14, PAD = 14;
 function renderShelf() {
-  const items = Object.values(marks).filter((r) => r.kind === "visto").sort((a, b) => a.title.localeCompare(b.title, "it"));
+  const all = Object.values(marks).filter((r) => r.kind === "visto");
+  fbar("vf", F.vid, all, false);
+  const items = applyF(all, F.vid, false), groups = groupsOf(items, F.vid);
   const sp = view === "spine";
   $("vSp").setAttribute("aria-pressed", sp); $("vCa").setAttribute("aria-pressed", !sp);
-  $("nVid").textContent = items.length;
+  $("nVid").textContent = all.length;
+  const gh = (g, n) => (g ? `<div class="sgrp"><b>${esc(g)}</b><span>${n}</span></div>` : "");
   const sh = $("shelf"), W = Math.max(280, sh.clientWidth || 360);
   const caseW = (W - 2 * PAD - 3 * GAP) / 4, caseH = caseW * 190 / 135; // custodia DVD 135×190 mm
   const plank = `<div class="plank"></div>`;
   const xBtn = (r) => `<button class="x" data-k="${esc(r.key)}" aria-label="Togli ${esc(r.title)}">×</button>`;
-  if (!items.length) {
+  if (!items.length && all.length) {
+    sh.innerHTML = `<p class="fnone">Nessun titolo con questi filtri. <button class="linkbtn" data-f="reset">Azzera i filtri</button></p>`;
+  } else if (!items.length) {
     sh.innerHTML = `<div class="srow cases ghostrow">${[1, 2, 3, 4].map((i) => `<div class="slot"><div class="case"><div class="cov">${motif(i * 977 + 3)}</div></div></div>`).join("")}</div>` + plank;
     $("shelfNote").textContent = "Lo scaffale è vuoto: carica i titoli che hai già visto dalla scheda Sfoglia, o cercali e segnali.";
   } else if (!sp) {
     let html = "";
-    for (let i = 0; i < items.length; i += 4) html += `<div class="srow cases">${items.slice(i, i + 4).map((r) => `<div class="slot"><div class="case${r.tmdb_id ? "" : " out"}">${cover(r)}</div>${xBtn(r)}</div>`).join("")}</div>` + plank;
+    for (const [g, items] of groups) { html += gh(g, items.length);
+    for (let i = 0; i < items.length; i += 4) html += `<div class="srow cases">${items.slice(i, i + 4).map((r) => `<div class="slot"><div class="case${r.tmdb_id ? "" : " out"}">${cover(r)}</div>${xBtn(r)}</div>`).join("")}</div>` + plank; }
     sh.innerHTML = html;
   } else {
     // dorsi: stessa altezza delle custodie, spessore in proporzione (14 mm su 190)
     const h = Math.round(caseH), w = Math.max(16, Math.round(h * 14 / 190) + 2), fs = Math.max(10, Math.round(w * 0.62));
     const per = Math.max(1, Math.floor((W - 2 * PAD + 3) / (w + 3)));
     let html = "";
+    for (const [g, items] of groups) { html += gh(g, items.length);
     for (let i = 0; i < items.length; i += per) html += `<div class="srow">${items.slice(i, i + per).map((r) => {
       const hh = hash(r.title), col = PAL[hh % PAL.length];
-      return `<div class="slot"><div class="spine" style="width:${w}px;height:${h}px;font-size:${fs}px;background:linear-gradient(90deg,${col[1]},${col[0]})" title="${esc(r.title)}">${esc(r.title)}</div></div>`; }).join("")}</div>` + plank;
+      return `<div class="slot"><div class="spine" style="width:${w}px;height:${h}px;font-size:${fs}px;background:linear-gradient(90deg,${col[1]},${col[0]})" title="${esc(r.title)}">${esc(r.title)}</div></div>`; }).join("")}</div>` + plank; }
     sh.innerHTML = html;
   }
   if (items.length) {
-    const out = items.filter((r) => !r.tmdb_id).length;
+    const out = all.filter((r) => !r.tmdb_id).length;
     const no = Object.values(marks).filter((r) => r.kind === "no").length;
-    $("shelfNote").textContent = `${items.length} titoli visti` + (out ? `, di cui ${out} non trovati su TMDB (copertina disegnata)` : "") + (no ? `. ${no} scartati con “Non mi va”.` : ".") + (sp ? "" : " Tocca la × su una custodia per toglierla.");
+    $("shelfNote").textContent = countLine(items.length, all.length, "titoli visti") + (out ? `, di cui ${out} non trovati su TMDB (copertina disegnata)` : "") + (no ? `. ${no} scartati con “Non mi va”.` : ".") + (sp ? "" : " Tocca la × su una custodia per toglierla.");
   }
   document.querySelectorAll(".ci").forEach((b) => b.setAttribute("aria-pressed", marks[b.dataset.k]?.kind === "visto"));
 }
 let shelfW = 0;
 const shelfRO = new ResizeObserver(() => { const w = $("shelf").clientWidth; if (w && Math.abs(w - shelfW) > 8) { shelfW = w; renderShelf(); } });
 shelfRO.observe($("shelf"));
+wireF("vf", "vid", () => renderShelf());
+$("shelf").addEventListener("click", (e) => { if (e.target.dataset.f === "reset") { Object.assign(F.vid, FDEF, { s: F.vid.s }); ls.set("f.vid", { ...F.vid, q: undefined }); renderShelf(); } });
 $("shelf").addEventListener("click", (e) => { const b = e.target.closest(".x"); if (b) { const r = marks[b.dataset.k]; unmark(b.dataset.k); renderShelf(); toast(`Tolto: ${r.title}`); } });
 $("vSp").onclick = () => { view = "spine"; ls.set("view", view); renderShelf(); };
 $("vCa").onclick = () => { view = "case"; ls.set("view", view); renderShelf(); };
@@ -294,16 +383,18 @@ for (const mode of ["visto", "wish"]) {
 }
 
 /* ---------------- wish list ---------------- */
-let wpf = "";
 function renderWish() {
-  const all = Object.values(wish), list = all.filter((r) => !wpf || r.plat === wpf).sort((a, b) => a.title.localeCompare(b.title, "it"));
+  const all = Object.values(wish), f = F.wish, list = applyF(all, f, true);
   $("nWish").textContent = all.length;
-  $("wpf").innerHTML = [["", "Tutte"], ...Object.entries(PN)].map(([k, v]) => `<button data-p="${k}" aria-pressed="${k === wpf}">${v}</button>`).join("");
-  $("wgrid").innerHTML = list.map((r) => { const seenIt = marks[r.key]?.kind === "visto";
-    return `<div class="cw wi"><div class="ci">${cover(r)}<span>${esc(r.title)}${r.year ? " · " + r.year : ""}</span>${r.plat ? `<i class="badge p${r.plat}">${PN[r.plat]}</i>` : ""}${seenIt ? `<em>Visto</em>` : ""}</div>${starBtn(r.key, r.title)}</div>`; }).join("")
-    || `<p class="small">${all.length ? "Nessun titolo su questa piattaforma." : "La wish list è vuota: carica qui sotto il tuo elenco, oppure tocca la ☆ sulle locandine in Sfoglia e sui consigli."}</p>`;
+  $("wpf").innerHTML = [["", "Tutte"], ...Object.entries(PN)].map(([k, v]) => `<button data-p="${k}" aria-pressed="${k === f.p}">${v}</button>`).join("");
+  fbar("wf", f, all, true);
+  $("wcount").textContent = all.length ? countLine(list.length, all.length, "titoli") : "";
+  $("wgrid").innerHTML = groupsOf(list, f).map(([g, items]) => (g ? `<div class="sgrp"><b>${esc(g)}</b><span>${items.length}</span></div>` : "") + items.map((r) => { const seenIt = marks[r.key]?.kind === "visto";
+    return `<div class="cw wi"><div class="ci">${cover(r)}<span>${esc(r.title)}${r.year ? " · " + r.year : ""}</span>${r.plat ? `<i class="badge p${r.plat}">${PN[r.plat]}</i>` : ""}${seenIt ? `<em>Visto</em>` : ""}</div>${starBtn(r.key, r.title)}</div>`; }).join("")).join("")
+    || `<p class="small">${all.length ? "Nessun titolo con questi filtri." : "La wish list è vuota: carica qui sotto il tuo elenco, oppure tocca la ☆ sulle locandine in Sfoglia e sui consigli."}</p>`;
 }
-$("wpf").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; wpf = b.dataset.p; renderWish(); };
+$("wpf").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; F.wish.p = b.dataset.p; const { q, ...r } = F.wish; ls.set("f.wish", r); renderWish(); };
+wireF("wf", "wish", () => renderWish());
 
 /* ---------------- quiz ---------------- */
 const I = {

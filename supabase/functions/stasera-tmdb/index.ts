@@ -180,9 +180,20 @@ async function popular(b: any) {
   return { items: (d.results || []).map((x: any) => compact(x, media)) };
 }
 
+// generi (e anno) per i titoli già salvati: fino a 40 per volta
+async function genres(b: any) {
+  const items = (b.items || []).slice(0, 40);
+  const out = await pool(items, 8, async (it: any) => {
+    const media = it.media === "tv" ? "tv" : "movie";
+    const d = await tm(`/${media}/${+it.id}`, { language: LANG });
+    return { id: d.id, media, g: (d.genres || []).map((g: any) => g.id), y: year(d.release_date || d.first_air_date) };
+  });
+  return { items: out.filter(Boolean) };
+}
+
 const ACTIONS: Record<string, (b: any) => Promise<any>> = {
   providers: async () => { const P = await providers(); return { map: P.map }; },
-  pick, details, search, match, popular,
+  pick, details, search, match, popular, genres,
 };
 
 Deno.serve(async (req) => {

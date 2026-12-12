@@ -259,3 +259,28 @@ code{background:var(--card);border-radius:6px;padding:1px 6px}
 .hero .go svg.arr{display:block;width:40px;height:24px;max-height:none;transition:transform .15s}
 .hero .go:hover svg.arr{transform:translateX(5px)}
 @media(max-width:600px){.hero .go svg.arr{width:32px;height:20px}}
+/* --- filtri e ordinamento (Videoteca, Wish list) --- */
+.fbar{display:flex;flex-direction:column;gap:10px;margin:14px 0 16px}
+.fq input{width:100%;font:inherit;font-size:17px;padding:12px 16px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:inherit}
+.fq input:focus{outline:none;border-color:var(--sup)}
+.fsels{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.fsel{position:relative;display:flex;flex-direction:column;justify-content:center;padding:6px 34px 6px 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);cursor:pointer;min-height:52px}
+.fsel::after{content:"";position:absolute;right:14px;top:50%;width:8px;height:8px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:translateY(-70%) rotate(45deg);opacity:.6;pointer-events:none}
+.fsel span{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6;line-height:1.2}
+.fsel select{appearance:none;-webkit-appearance:none;border:0;background:none;font:inherit;font-size:16px;font-weight:700;color:inherit;padding:0;margin:0;cursor:pointer;outline:none}
+.fsel select:focus-visible{text-decoration:underline}
+.fsel.on{border-color:var(--sup);background:color-mix(in srgb,var(--sup) 14%,var(--card))}
+.freset{font:inherit;font-weight:700;font-size:15px;border:0;background:none;color:var(--sup);padding:0 10px;cursor:pointer;text-decoration:underline}
+.fcount{margin:0 0 6px}
+.sgrp{display:flex;align-items:baseline;gap:10px;margin:18px 4px 8px;grid-column:1/-1}
+.sgrp b{font-size:20px}
+.sgrp span{font-size:14px;font-weight:700;opacity:.55}
+.shelf .sgrp:first-child{margin-top:4px}
+.fnone{padding:24px 8px;text-align:center}
+.linkbtn{font:inherit;font-weight:700;border:0;background:none;color:var(--sup);text-decoration:underline;cursor:pointer}
+@media(max-width:600px){
+ .fsels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .fsel{min-height:50px;padding:5px 30px 5px 12px}
+ .fsel select{font-size:16px;width:100%}
+ .freset{grid-column:1/-1;padding:6px}
+}
